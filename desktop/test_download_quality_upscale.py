@@ -89,7 +89,7 @@ class QualityPolicyTests(unittest.TestCase):
         rotated = {"streams": [{**stream, "side_data_list": [{"rotation": 90}]}], "format": {"duration": "30"}}
         self.assertEqual(app._upscale_dimensions(rotated, "720", "mp4"), (720, 1280))
 
-    def test_validated_hls_body_reuses_only_the_latest_complete_identical_response(self):
+    def test_direct_hls_validation_always_uses_fresh_playlist_response(self):
         url = "https://media.example.test/live-name.m3u8"
         good = b"#EXTM3U\n#EXTINF:1,\nfrag.ts\n#EXT-X-ENDLIST\n"
         bad = b'#EXTM3U\n#EXT-X-KEY:METHOD=AES-128,URI="key"\n#EXTINF:1,\nfrag.ts\n#EXT-X-ENDLIST\n'
@@ -114,9 +114,9 @@ class QualityPolicyTests(unittest.TestCase):
                 return {"id": "owned", "title": "Owned fixture", "formats": [
                     {**track("owned"), "url": url, "protocol": "m3u8_native", "manifest_latency_ms": 9999}]}
 
-        valid = Downloader([(good, url)], [None])
+        valid = Downloader([(good, url), (good, url)], [None])
         result = subject._extract(valid, url, False, threading.Event())
-        self.assertEqual(valid.calls, 1)
+        self.assertEqual(valid.calls, 2)
         self.assertLess(result["formats"][0]["manifest_latency_ms"], 9999)
 
         partial = Downloader([(good, url), (good, url)], [12])

@@ -2,7 +2,7 @@ name: Verify Windows draft without publication
 
 on:
   push:
-    branches: [codex/windows-verify-upscale-bundle]
+    branches: [codex/windows-verify-no-cache-exit]
   workflow_dispatch:
     inputs:
       live_page_url:
@@ -121,6 +121,13 @@ jobs:
           & $python -I -B desktop/test_gui.py --app-root $root -k upscale -v 2>&1 | Tee-Object artifacts/windows-verification/quality-upscale-ui.log
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Remove-Item Env:QT_QPA_PLATFORM
+
+      - name: Verify no-cache HLS and Windows process exit
+        run: |
+          $root = $env:MYVIDEOAPP_TEST_ROOT
+          $python = Join-Path $root 'runtime/python/python.exe'
+          & $python -I -B tests/test_windows_no_cache_exit.py --app-root $root 2>&1 | Tee-Object artifacts/windows-verification/no-cache-exit.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Test the actual installed extension on Windows
         run: |

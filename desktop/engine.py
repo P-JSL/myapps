@@ -710,9 +710,6 @@ class Engine:
         if not callable(urlopen):
             return self._extract_media(downloader, url, youtube, cancel)
         manifest_latency: dict[str, float] = {}
-        validated_direct: set[str] = set()
-        direct_generation = 0
-        capture_direct = not youtube and not missav.applies(url) and urlsplit(url).path.lower().endswith(".m3u8")
 
         def host(value):
             try:
@@ -721,51 +718,13 @@ class Engine:
                 return ""
 
         def timed_open(request):
-            nonlocal direct_generation
             source = request if isinstance(request, str) else getattr(request, "url", "")
             try:
                 manifest = urlsplit(source).path.lower().endswith((".m3u8", ".mpd"))
             except (ValueError, TypeError):
                 manifest = False
-            same_direct_url = capture_direct and source == url
-            if same_direct_url:
-                direct_generation += 1
-                validated_direct.discard(url)
-            generation = direct_generation
             start = time.monotonic()
             response = urlopen(request)
-            if same_direct_url and getattr(response, "status", None) == 200 and getattr(response, "url", None) == url:
-                # Generic already reads this direct HLS response. Reuse those
-                # exact bytes for our existing manifest check instead of a
-                # redundant GET; never skip the check on incomplete/changed URLs.
-                read = response.read
-                copied = bytearray()
-                capture_complete = False
-
-                def capture(amount=None):
-                    nonlocal capture_complete
-                    content = read(amount)
-                    if not capture_complete:
-                        if len(copied) + len(content) > missav.MAX_MANIFEST:
-                            capture_complete = True
-                            copied.clear()
-                        else:
-                            copied.extend(content)
-                            if amount is None or amount < 0 or (amount > 0 and not content):
-                                capture_complete = True
-                                try:
-                                    missav.validate_playlist(bytes(copied))
-                                except missav.MissavError:
-                                    pass
-                                else:
-                                    if generation == direct_generation:
-                                        validated_direct.add(url)
-                                copied.clear()
-                        if capture_complete:
-                            response.read = read
-                    return content
-
-                response.read = capture
             if manifest and len(manifest_latency) < 64:
                 hostname = host(getattr(response, "url", None)) or host(source)
                 if hostname:
@@ -775,7 +734,7 @@ class Engine:
 
         downloader.urlopen = timed_open
         try:
-            info = self._extract_media(downloader, url, youtube, cancel, validated_direct)
+            info = self._extract_media(downloader, url, youtube, cancel)
         finally:
             downloader.urlopen = urlopen
         for track in info.get("formats") or [info]:
@@ -790,8 +749,7 @@ class Engine:
                 track["manifest_latency_ms"] = min(candidates)
         return info
 
-    def _extract_media(self, downloader, url: str, youtube: bool, cancel: threading.Event,
-                       validated_direct: set[str] | None = None) -> dict:
+    def _extract_media(self, downloader, url: str, youtube: bool, cancel: threading.Event) -> dict:
         current = url
         page_title = None
         context = None
@@ -841,10 +799,9 @@ class Engine:
             direct_hls = urlsplit(current).path.lower().endswith(".m3u8") and any(
                 isinstance(track, dict) and track.get("url") == current
                 and track.get("protocol") in ("m3u8", "m3u8_native") for track in formats)
-            if direct_hls and not missav.is_media(current) and current not in (validated_direct or ()):
-                # Generic marks a media playlist by its own URL, while a master
-                # carries manifest_url. If the exact parsed response was not
-                # captured completely, take the pre-existing validation path.
+            if direct_hls and not missav.is_media(current):
+                # Validate a fresh response. Timing instrumentation never reads
+                # or reuses the extractor response body.
                 _check_cancel(cancel)
                 try:
                     with downloader.urlopen(current) as response:
@@ -920,6 +877,7 @@ class Engine:
         process = None
         chunks = bytearray()
         overflow = threading.Event()
+        output_wake = threading.Event()
         reader = None
         job = _WindowsJob() if os.name == "nt" else None
         try:
@@ -936,8 +894,11 @@ class Engine:
                             chunks.extend(block)
                         else:
                             overflow.set()
+                            output_wake.set()
                 except OSError:
                     overflow.set()
+                finally:
+                    output_wake.set()
             reader = threading.Thread(target=collect, daemon=True)
             reader.start()
             if payload is not None:
@@ -946,9 +907,16 @@ class Engine:
             deadline = time.monotonic() + timeout if timeout is not None else None
             while process.poll() is None:
                 _check_cancel(cancel)
-                if overflow.is_set() or deadline is not None and time.monotonic() >= deadline:
+                remaining = None if deadline is None else deadline - time.monotonic()
+                if overflow.is_set() or remaining is not None and remaining <= 0:
                     raise EngineError("내장 미디어 작업이 정상적으로 끝나지 않았습니다.")
-                cancel.wait(0.05)
+                interval = 0.05 if remaining is None else min(0.05, remaining)
+                # EOF usually coincides with child exit. Wake for the next
+                # poll, but an early EOF never substitutes for an exit status.
+                if output_wake.is_set():
+                    cancel.wait(interval)
+                else:
+                    output_wake.wait(interval)
             reader.join(2)
             _check_cancel(cancel)
             if reader.is_alive() or overflow.is_set() or process.returncode:
@@ -960,15 +928,17 @@ class Engine:
             if job is not None:
                 job.close()
             if process is not None:
-                if process.poll() is None:
-                    if os.name != "nt":
-                        try:
-                            os.killpg(process.pid, signal.SIGKILL)
-                        except ProcessLookupError:
-                            pass
-                    else:
-                        process.kill()
-                process.wait()
+                running = process.poll() is None
+                if os.name != "nt" and (running or reader is not None and reader.is_alive()):
+                    # A child may exit while its same-group descendant still
+                    # owns the output pipe. Kill that group before draining.
+                    try:
+                        os.killpg(process.pid, signal.SIGKILL)
+                    except ProcessLookupError:
+                        pass
+                elif running:
+                    process.kill()
+                process.wait(timeout=2)
                 if process.stdin is not None and not process.stdin.closed:
                     process.stdin.close()
                 if reader is not None:
