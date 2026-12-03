@@ -90,6 +90,36 @@ jobs:
           & $python -I -B desktop/test_missav_gui.py --app-root $env:MYVIDEOAPP_TEST_ROOT -v 2>&1 | Tee-Object artifacts/windows-verification/gui-smoke.log
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+      - name: Verify packaged desktop quality selection and upscale
+        run: |
+          $root = $env:MYVIDEOAPP_TEST_ROOT
+          $python = Join-Path $root 'runtime/python/python.exe'
+          foreach ($tool in @('runtime/python/python.exe', 'runtime/ffmpeg/ffmpeg.exe', 'runtime/ffmpeg/ffprobe.exe', 'desktop/engine.py', 'desktop/main.py')) {
+            if (!(Test-Path -LiteralPath (Join-Path $root $tool) -PathType Leaf)) {
+              throw "Missing bundled test prerequisite: $tool"
+            }
+          }
+          $runQualityTests = @'
+          import importlib.util, os, sys, unittest
+          from pathlib import Path
+          root = Path(os.environ["MYVIDEOAPP_TEST_ROOT"]).resolve(strict=True)
+          sys.path.insert(0, str(root))
+          name = "desktop._verification_download_quality"
+          spec = importlib.util.spec_from_file_location(name, Path.cwd() / "desktop" / "test_download_quality_upscale.py")
+          module = importlib.util.module_from_spec(spec)
+          sys.modules[name] = module
+          spec.loader.exec_module(module)
+          suite = unittest.defaultTestLoader.loadTestsFromModule(module)
+          result = unittest.TextTestRunner(verbosity=2).run(suite)
+          sys.exit(0 if result.wasSuccessful() and result.testsRun and not result.skipped else 1)
+          '@
+          & $python -I -B -c $runQualityTests 2>&1 | Tee-Object artifacts/windows-verification/quality-upscale-engine.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $env:QT_QPA_PLATFORM = 'offscreen'
+          & $python -I -B desktop/test_gui.py --app-root $root -k upscale -v 2>&1 | Tee-Object artifacts/windows-verification/quality-upscale-ui.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Remove-Item Env:QT_QPA_PLATFORM
+
       - name: Test the actual installed extension on Windows
         run: |
           node node_modules/playwright-core/cli.js install chromium
