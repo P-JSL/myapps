@@ -2,7 +2,9 @@
 import argparse
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import nullcontext
 import hashlib
+import importlib.util
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
@@ -239,6 +241,14 @@ class Audit:
         pass
 
 
+def phase_module():
+    path = Path(__file__).resolve().with_name("windows_no_cache_phase_tracer.py")
+    spec = importlib.util.spec_from_file_location("windows_no_cache_phase_tracer", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
 def worker(root, folder, task):
     sys.path.insert(0, str(root))
     from desktop import engine
@@ -257,6 +267,10 @@ def worker(root, folder, task):
 
     # Observe, do not implement or replace the actual native downloader. The
     # isolated extraction child remains entirely unmodified.
+    recorder = None
+    if task.get("phase_probe"):
+        require(len(task["scopes"]) == 1, "Phase probe is single job only")
+        recorder = phase_module().Recorder(engine.Engine)
     original_dl = yt_dlp.YoutubeDL.dl
     intervals = {}
     lock = threading.Lock()
@@ -304,12 +318,13 @@ def worker(root, folder, task):
     yt_dlp.YoutubeDL.dl = measured
     try:
         watchdog.start()
-        with ThreadPoolExecutor(max_workers=len(task["scopes"])) as executor:
-            futures = [executor.submit(download, key) for key in task["scopes"]]
-            started = now_ns()
-            barrier.wait()
-            paths = [future.result() for future in futures]
-            ended = now_ns()
+        with recorder.observing() if recorder else nullcontext():
+            with ThreadPoolExecutor(max_workers=len(task["scopes"])) as executor:
+                futures = [executor.submit(download, key) for key in task["scopes"]]
+                started = now_ns()
+                barrier.wait()
+                paths = [future.result() for future in futures]
+                ended = now_ns()
     finally:
         watchdog.cancel()
         yt_dlp.YoutubeDL.dl = original_dl
@@ -318,6 +333,7 @@ def worker(root, folder, task):
     require(all(g["used"] == 0 and g["waiting"] == 0 for g in app.resources.snapshot().values()),
             "A resource lease leaked")
     proofs = {}
+    verifying = now_ns()
     for path, key in zip(paths, task["scopes"], strict=True):
         check = run_tool((ffprobe, "-v", "error", "-show_entries",
                           "stream=codec_type,codec_name,width,height,r_frame_rate,sample_rate,channels",
@@ -334,8 +350,11 @@ def worker(root, folder, task):
         path.unlink()
         path.parent.rmdir()
     require(set(intervals) == set(task["scopes"]), "Missing downloader intervals")
-    return {"whole_ns": ended - started, "dl": intervals, "outputs": proofs,
-            "settings_concurrent_downloads": 4, "meta": [3, 13, 17, ytdlp_version]}
+    observed = {"whole_ns": ended - started, "dl": intervals, "outputs": proofs,
+                "settings_concurrent_downloads": 4, "meta": [3, 13, 17, ytdlp_version]}
+    if recorder:
+        observed["phases"] = recorder.summary(started, ended, intervals, now_ns() - verifying)
+    return observed
 
 
 def overlap_peak(rows):
@@ -347,12 +366,13 @@ def overlap_peak(rows):
     return peak
 
 
-def experiment(origin, root, label, group, filename, delay, jobs, expected, temporary):
+def experiment(origin, root, label, group, filename, delay, jobs, expected, temporary, phase_probe=False):
     ordinal = f"job-{group}-{label}"
     keys = [f"{ordinal}-{n}" for n in range(jobs)]
     for key in keys:
         origin.scopes[key] = delay
-    task = {"origin": f"http://127.0.0.1:{origin.server_port}", "filename": filename, "scopes": keys}
+    task = {"origin": f"http://127.0.0.1:{origin.server_port}", "filename": filename, "scopes": keys,
+            "phase_probe": phase_probe}
     with tempfile.TemporaryDirectory(prefix="arm-", dir=temporary) as folder:
         command = [str(bin_path(root, "python/python.exe")), "-I", "-B", str(Path(__file__).resolve()),
                    "--worker-root", str(root), "--worker-state", folder]
@@ -406,11 +426,18 @@ def experiment(origin, root, label, group, filename, delay, jobs, expected, temp
 
     peak = overlap_peak(all_body)
     require(0 < peak <= 16, f"{ordinal} exceeded 16 simultaneous media responses (observed {peak})")
-    return {"whole_ns": obs["whole_ns"], "dl_interval_ns": max(t[1] for t in tracked) - min(t[0] for t in tracked),
-            "origin_interval_ns": max(r[11] for r in all_body) - min(r[10] for r in all_body),
-            "origin_peak_active": peak, "origin_payload_bytes": sum(r[8] for r in all_body),
-            "workers": sorted(t[2]["workers"] for t in tracked), "requests": counts,
-            "integrity": checks}
+    observed = {"whole_ns": obs["whole_ns"],
+                "dl_interval_ns": max(t[1] for t in tracked) - min(t[0] for t in tracked),
+                "origin_interval_ns": max(r[11] for r in all_body) - min(r[10] for r in all_body),
+                "origin_peak_active": peak, "origin_payload_bytes": sum(r[8] for r in all_body),
+                "workers": sorted(t[2]["workers"] for t in tracked), "requests": counts,
+                "integrity": checks}
+    if phase_probe:
+        phases = obs["phases"]
+        require(phases["covered_union_ns"] + phases["residual_ns"] == obs["whole_ns"],
+                "Stage union does not match whole elapsed time")
+        observed["phases"] = phases
+    return observed
 
 
 def controller(args):
@@ -427,6 +454,12 @@ def controller(args):
                "timing": "Engine submit to all outputs saved; dl and origin payload intervals tracked separately",
                "ratio": "100*(median(base_elapsed/candidate_elapsed)-1); equal origin bytes",
                "runtime": ids, "cases": []}
+    if args.phase_probe:
+        summary.update({"schema": 2, "phase_probe_not_for_performance_acceptance": True,
+                        "phase_format": phase_module().FORMAT})
+        summary.pop("ratio")
+    cases = CASE_SPECS[:3] if args.phase_probe else CASE_SPECS
+    count = 3 if args.phase_probe else COUNT
     try:
         with tempfile.TemporaryDirectory(prefix="owned-windows-no-cache-") as temp:
             temp = Path(temp)
@@ -442,28 +475,39 @@ def controller(args):
                 origin_thread = threading.Thread(target=origin.serve_forever, daemon=True)
                 origin_thread.start()
                 try:
-                    for index, (case, filename, delay, jobs) in enumerate(CASE_SPECS):
+                    for index, (case, filename, delay, jobs) in enumerate(cases):
                         pairs = []
-                        for pair in range(COUNT):
+                        for pair in range(count):
                             order = ("base", "candidate") if (index + pair) % 2 == 0 else ("candidate", "base")
                             out = {name: experiment(origin, roots[name], name, f"{index}-{pair}", filename,
-                                                    delay, jobs, expected[filename], temp) for name in order}
+                                                    delay, jobs, expected[filename], temp, args.phase_probe) for name in order}
                             a, b = out["base"], out["candidate"]
                             require(a["integrity"] == b["integrity"] and a["origin_payload_bytes"] == b["origin_payload_bytes"],
                                     f"{case} pair {pair + 1} different origin/selection/final bytes")
                             require(not pairs or a["integrity"] == pairs[0]["base"]["integrity"],
                                     f"{case} outputs are not reproducible across pairs")
                             pairs.append({"order": list(order), **out})
-                        ratios = {}
-                        for key in ("whole_ns", "dl_interval_ns", "origin_interval_ns"):
-                            samples = [100 * (pair["base"][key] / pair["candidate"][key] - 1) for pair in pairs]
-                            ratios[key] = {"median_percent": round(statistics.median(samples), 3),
-                                           "pairs_percent": [round(value, 3) for value in samples]}
-                        summary["cases"].append({"case": case, "injected_response_start_ms": delay,
-                                                 "jobs_per_arm": jobs, "same_origin_and_output": True,
-                                                 "ratio_summary": ratios, "pairs": pairs})
-                        print(f"{case}: whole throughput {ratios['whole_ns']['median_percent']:+.3f}%, "
-                              f"{len(pairs)} pairs, media={len(expected[filename])}/job", flush=True)
+                        result = {"case": case, "injected_response_start_ms": delay, "jobs_per_arm": jobs,
+                                  "same_origin_and_output": True, "pairs": pairs}
+                        if args.phase_probe:
+                            costs = {}
+                            for name in ("base", "candidate"):
+                                stage = [p[name]["phases"]["exclusive_ns"] for p in pairs]
+                                costs[name] = statistics.median(
+                                    r["ffmpeg_version"] + r["ffprobe_version"] for r in stage)
+                            print(f"{case}: combined version-command wall ms "
+                                  f"{costs['base']/1e6:.3f} -> {costs['candidate']/1e6:.3f}; "
+                                  f"{len(pairs)} pairs, media={len(expected[filename])}/job", flush=True)
+                        else:
+                            ratios = {}
+                            for key in ("whole_ns", "dl_interval_ns", "origin_interval_ns"):
+                                samples = [100 * (pair["base"][key] / pair["candidate"][key] - 1) for pair in pairs]
+                                ratios[key] = {"median_percent": round(statistics.median(samples), 3),
+                                               "pairs_percent": [round(value, 3) for value in samples]}
+                            result["ratio_summary"] = ratios
+                            print(f"{case}: whole throughput {ratios['whole_ns']['median_percent']:+.3f}%, "
+                                  f"{len(pairs)} pairs, media={len(expected[filename])}/job", flush=True)
+                        summary["cases"].append(result)
                 finally:
                     origin.shutdown()
                     origin_thread.join(5)
@@ -486,6 +530,7 @@ if __name__ == "__main__":
     parser.add_argument("--candidate", type=Path)
     parser.add_argument("--fixture", type=Path)
     parser.add_argument("--report", type=Path)
+    parser.add_argument("--phase-probe", action="store_true")
     parser.add_argument("--worker-root", type=Path, help=argparse.SUPPRESS)
     parser.add_argument("--worker-state", type=Path, help=argparse.SUPPRESS)
     args = parser.parse_args()
