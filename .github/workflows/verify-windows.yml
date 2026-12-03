@@ -1,6 +1,8 @@
 name: Verify Windows draft without publication
 
 on:
+  push:
+    branches: [codex/windows-verify-upscale-bundle]
   workflow_dispatch:
     inputs:
       live_page_url:
@@ -17,7 +19,7 @@ permissions:
 
 jobs:
   windows-verification:
-    if: github.repository == 'P-JSL/myapps' && startsWith(github.ref, 'refs/heads/codex/windows-verify-') && inputs.live_media_url == ''
+    if: github.repository == 'P-JSL/myapps' && startsWith(github.ref, 'refs/heads/codex/windows-verify-') && (github.event_name == 'push' || inputs.live_media_url == '')
     runs-on: windows-2025
     timeout-minutes: 35
     env:
@@ -171,7 +173,7 @@ jobs:
           retention-days: 7
 
   windows-live-verification:
-    if: github.repository == 'P-JSL/myapps' && startsWith(github.ref, 'refs/heads/codex/windows-verify-') && inputs.live_media_url != ''
+    if: github.event_name == 'workflow_dispatch' && github.repository == 'P-JSL/myapps' && startsWith(github.ref, 'refs/heads/codex/windows-verify-') && inputs.live_media_url != ''
     runs-on: windows-2025
     timeout-minutes: 35
     defaults:
