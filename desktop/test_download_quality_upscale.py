@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import errno
+import hashlib
 import io
 import json
 import os
@@ -133,11 +134,14 @@ class QualityPolicyTests(unittest.TestCase):
 
     def test_database_additive_migration_preserves_old_retries_and_new_choice(self):
         with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
+            root = Path(tmp).resolve(strict=True)
             store = Storage(root)
             url = "https://media.example.test/fixture.mp4"
-            old = {"job_id": "a" * 32, "url": url, "folder": tmp, "quality": "highest",
-                   "output": "mp4", "stage": "error", "request_digest": app._digest(url, root, "highest", "mp4")}
+            legacy_digest = hashlib.sha256(
+                json.dumps([url, str(root), "highest", "mp4"], ensure_ascii=True).encode()
+            ).hexdigest()
+            old = {"job_id": "a" * 32, "url": url, "folder": str(root), "quality": "highest",
+                   "output": "mp4", "stage": "error", "request_digest": legacy_digest}
             with store.connect() as database:
                 database.execute("ALTER TABLE jobs DROP COLUMN upscale")
             store.insert(old)
