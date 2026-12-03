@@ -4,6 +4,7 @@ import argparse
 import ctypes
 from ctypes import wintypes
 from concurrent.futures import ThreadPoolExecutor
+import hashlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import importlib.util
 import json
@@ -93,13 +94,14 @@ class OwnedBundleTests(unittest.TestCase):
             work = Path(directory).resolve()
             source = work / "media"
             source.mkdir()
-            subprocess.run([ffmpeg, "-v", "error", "-nostdin", "-f", "lavfi",
-                            "-i", "testsrc2=size=320x180:rate=8:duration=2", "-f", "lavfi",
-                            "-i", "sine=frequency=440:sample_rate=48000:duration=2",
-                            "-c:v", "libx264", "-pix_fmt", "yuv420p", "-g", "8", "-sc_threshold", "0",
-                            "-c:a", "aac", "-shortest", "-f", "hls", "-hls_time", "1",
-                            "-hls_list_size", "0", str(source / "owned.m3u8")], check=True, timeout=40)
+            canonical = Path(__file__).resolve().parent / "fixtures" / "desktop-source.mp4"
+            self.assertTrue(canonical.is_file())
+            subprocess.run([ffmpeg, "-v", "error", "-nostdin", "-stream_loop", "1", "-i", canonical,
+                            "-map", "0:v:0", "-map", "0:a:0", "-c", "copy", "-f", "hls",
+                            "-hls_time", "1", "-hls_list_size", "0", str(source / "owned.m3u8")],
+                           check=True, timeout=40)
             files = {path.name: path.read_bytes() for path in source.iterdir()}
+            self.assertGreaterEqual(sum(name.endswith(".ts") for name in files), 2)
             seen = []
             lock = threading.RLock()
             meetings = Counter()
@@ -120,7 +122,8 @@ class OwnedBundleTests(unittest.TestCase):
                         if changed:
                             body = body.replace(b"#EXTM3U\n", b'#EXTM3U\n#EXT-X-KEY:METHOD=AES-128,URI="no-key"\n', 1)
                         seen.append((group, filename, ordinal, len(body), changed,
-                                     self.headers.get("If-None-Match"), self.headers.get("If-Modified-Since")))
+                                     self.headers.get("If-None-Match"), self.headers.get("If-Modified-Since"),
+                                     hashlib.sha256(body).hexdigest()))
                     self.send_response(200)
                     self.send_header("Cache-Control", "no-store, max-age=0")
                     self.send_header("Content-Type", "application/vnd.apple.mpegurl" if filename.endswith(".m3u8") else "video/mp2t")
@@ -159,11 +162,12 @@ class OwnedBundleTests(unittest.TestCase):
             normal = [row for row in seen if row[0] == "normal"]
             changed = [row for row in seen if row[0] == "changed"]
             self.assertGreaterEqual(sum(row[1] == "owned.m3u8" for row in normal), 2)
-            self.assertEqual(sorted((row[1], row[3]) for row in normal if row[1].endswith(".ts")),
-                             sorted((name, len(body)) for name, body in files.items() if name.endswith(".ts")))
+            self.assertEqual(sorted((row[1], row[3], row[7]) for row in normal if row[1].endswith(".ts")),
+                             sorted((name, len(body), hashlib.sha256(body).hexdigest())
+                                    for name, body in files.items() if name.endswith(".ts")))
             self.assertEqual([row[4] for row in changed], [False, False, False, True])
             self.assertTrue(all(row[1] == "owned.m3u8" for row in changed))
-            self.assertTrue(all(row[5:] == (None, None) for row in seen))
+            self.assertTrue(all(row[5:7] == (None, None) for row in seen))
             print(f"Owned freshness: normal GETs={len(normal)}, changed GETs={len(changed)}; changed consumed at 4, no media after rejection.")
 
 
