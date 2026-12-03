@@ -55,11 +55,15 @@ class Storage:
                     stage TEXT NOT NULL, filepath TEXT, message TEXT NOT NULL DEFAULT '',
                     created_at REAL NOT NULL, updated_at REAL NOT NULL,
                     requires_url INTEGER NOT NULL DEFAULT 0, request_digest TEXT NOT NULL,
-                    scan INTEGER NOT NULL DEFAULT 0
+                    scan INTEGER NOT NULL DEFAULT 0, upscale TEXT NOT NULL DEFAULT 'off'
                 );
                 CREATE INDEX IF NOT EXISTS jobs_updated ON jobs(updated_at DESC);
                 PRAGMA user_version=1;
             """)
+            # Additive migration keeps existing requests and their digests valid.
+            database.execute("BEGIN IMMEDIATE")
+            if "upscale" not in {row[1] for row in database.execute("PRAGMA table_info(jobs)")}:
+                database.execute("ALTER TABLE jobs ADD COLUMN upscale TEXT NOT NULL DEFAULT 'off'")
             # Removed transport controls must not affect the restored downloader.
             # Preserve every other preference and all history on existing installs.
             database.execute("DELETE FROM preferences WHERE key IN "

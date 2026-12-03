@@ -682,7 +682,8 @@ class JobCard(QFrame):
         output = str(item.request.output).upper()
         output = "원본 화질" if output == "ORIGINAL" else output
         quality = "최고 화질" if str(item.request.quality) == "highest" else f"{item.request.quality}p 이하"
-        self.subtitle.setText(f"{source_host(item.request.url)}   ·   {output}" + (f"   ·   {quality}" if output not in {"MP3", "M4A"} else "   ·   오디오"))
+        self.subtitle.setText(f"{source_host(item.request.url)}   ·   {output}" + (f"   ·   {quality}" if output not in {"MP3", "M4A"} else "   ·   오디오")
+                              + (f"   ·   {item.request.upscale}p 확대" if item.request.upscale != "off" else ""))
         self.badge.set_stage(item.stage)
         active = item.stage in ACTIVE_STAGES or item.stage in {"metadata", "analyzing"}
         complete = item.stage in {"complete", "completed"}
@@ -950,6 +951,16 @@ class MainWindow(QMainWindow):
         download_col.addWidget(self.download_button)
         options.addLayout(download_col)
         layout.addLayout(options)
+        upside = row(8)
+        upside.addWidget(label("저장 시 영상 확대", "FieldLabel"))
+        self.upscale_combo = ChoiceBox()
+        self.upscale_combo.setAccessibleName("저장 시 영상 확대")
+        for title, value in (("끄기 · 원본 해상도", "off"), ("720p로 확대 · 저해상도만", "720"),
+                             ("1080p로 확대 · 저해상도만", "1080")):
+            self.upscale_combo.addItem(title, value)
+        self.upscale_combo.setToolTip("낮은 해상도의 영상만 보간해 저장합니다. 원본 디테일을 복원하지 않으며 저장 시간이 늘어납니다.")
+        upside.addWidget(self.upscale_combo, 1)
+        layout.addLayout(upside)
         divider = QFrame()
         divider.setObjectName("Divider")
         divider.setFixedHeight(1)
@@ -1338,8 +1349,10 @@ class MainWindow(QMainWindow):
             output=str(self.output_combo.currentData()),
             scan=bool(self.preferences.get("scan_after_download", sys.platform == "win32")) and sys.platform == "win32",
             job_id=job_id,
+            upscale=self.upscale_combo.currentData() if self.upscale_combo.isEnabled() else "off",
         )
         self._enqueue(request, job_id)
+        self.upscale_combo.setCurrentIndex(0)
         self.url_input.clear()
 
     def _enqueue(self, request: DownloadRequest, job_id: str | None = None):
@@ -1481,7 +1494,7 @@ class MainWindow(QMainWindow):
                 original = item.request
                 request = DownloadRequest(
                     url=original.url, folder=original.folder, quality=original.quality,
-                    output=original.output, scan=original.scan, job_id=job_id,
+                    output=original.output, scan=original.scan, job_id=job_id, upscale=original.upscale,
                 )
             else:
                 request = self.engine.retry_request(job_id)
@@ -1546,7 +1559,10 @@ class MainWindow(QMainWindow):
     def _option_changed(self, *_, save: bool = True):
         if not hasattr(self, "quality_combo"):
             return
-        self.quality_combo.setEnabled(self.output_combo.currentData() not in {"mp3", "m4a"})
+        video_output = self.output_combo.currentData() not in {"mp3", "m4a"}
+        self.quality_combo.setEnabled(video_output)
+        if hasattr(self, "upscale_combo"):
+            self.upscale_combo.setEnabled(video_output)
         if save:
             self._save_preferences(output=self.output_combo.currentData(), quality=self.quality_combo.currentData())
 

@@ -34,7 +34,7 @@ if TYPE_CHECKING:
     from .activity import ActivityLog
 
 try:
-    from .concurrency import (FFMPEG_THREADS, PROCESS_RESOURCES, ResourceBudget, ResourceCancelled,
+    from .concurrency import (FFMPEG_THREADS, MAX_FRAGMENT_DOWNLOADS, PROCESS_RESOURCES, ResourceBudget, ResourceCancelled,
                               fragment_parallelism, normalize_concurrency)
     from .storage import Storage
     from . import missav
@@ -48,6 +48,7 @@ except ImportError:
         _policy_spec.loader.exec_module(_policy_module)
     _policy = sys.modules[_policy_name]
     FFMPEG_THREADS = _policy.FFMPEG_THREADS
+    MAX_FRAGMENT_DOWNLOADS = _policy.MAX_FRAGMENT_DOWNLOADS
     PROCESS_RESOURCES = _policy.PROCESS_RESOURCES
     ResourceBudget = _policy.ResourceBudget
     ResourceCancelled = _policy.ResourceCancelled
@@ -67,6 +68,10 @@ DENO_VERSION = "2.9.8"
 FFMPEG_VERSION = "9.0.2-36-g6882969ce9"
 QUALITIES = ("highest", "2160", "1440", "1080", "720", "480")
 OUTPUTS = ("original", "mp4", "webm", "mkv", "mp3", "m4a")
+UPSCALE_TARGETS = ("off", "720", "1080")
+MAX_UPSCALE_SECONDS = 60 * 60
+MAX_UPSCALE_EDGE = 2560
+FRAGMENT_BURST_LATENCY_MS = 50
 MEDIA_EXTENSIONS = frozenset(("mp4", "m4v", "mov", "webm", "mkv", "avi", "mp3", "m4a", "aac", "flac", "ogg", "opus", "wav", "ts", "mpeg", "mpg"))
 AUDIO_EXTENSIONS = frozenset(("mp3", "m4a", "aac", "flac", "ogg", "opus", "wav"))
 MANIFEST_EXTENSIONS = frozenset(("m3u8", "mpd"))
@@ -91,6 +96,7 @@ class DownloadRequest:
     output: str = "original"
     scan: bool = False
     job_id: str | None = None
+    upscale: str = "off"
 
 
 @dataclass(frozen=True)
@@ -242,8 +248,12 @@ def _public_source(url: str, youtube: bool) -> str:
     return urlunsplit((parts.scheme, parts.netloc, parts.path, "", ""))
 
 
-def _digest(url: str, folder: Path, quality: str, output: str) -> str:
-    return hashlib.sha256(json.dumps([url, str(folder), quality, output], ensure_ascii=True).encode()).hexdigest()
+def _digest(url: str, folder: Path, quality: str, output: str, upscale: str = "off") -> str:
+    fields = [url, str(folder), quality, output]
+    if upscale != "off":
+        fields.append(upscale)
+    # Keep old unfinished downloads retryable with their original digest.
+    return hashlib.sha256(json.dumps(fields, ensure_ascii=True).encode()).hexdigest()
 
 
 def _trusted_file(path: Path, root: Path, *, executable=False) -> Path:
@@ -349,8 +359,63 @@ def _audio_compatible(track: dict, container: str) -> bool:
     return True
 
 
+def _source_resolution(track: dict) -> float:
+    width, height = (_number(track.get(key)) or 0 for key in ("width", "height"))
+    # Match the usual quality class for portrait and landscape renditions.
+    return min(width, height) if width > 0 and height > 0 else max(height, 0)
+
+
 def _format_score(track: dict):
-    return tuple(_number(track.get(key)) or 0 for key in ("height", "fps", "tbr", "vbr", "filesize"))
+    return (_source_resolution(track), _number(track.get("fps")) or 0,
+            _number(track.get("vbr")) or _number(track.get("tbr")) or 0,
+            _number(track.get("tbr")) or 0, _number(track.get("filesize")) or 0)
+
+
+def _audio_score(track: dict):
+    return (_number(track.get("abr")) or _number(track.get("tbr")) or 0, _number(track.get("asr")) or 0)
+
+
+def _upscale_dimensions(probe: dict, target: str, container: str) -> tuple[int, int] | None:
+    # Never relabel SDR/HDR, lower native quality, or enlarge unusual input
+    # whose display geometry or colour needs treatment beyond this option.
+    if container not in ("mp4", "mkv", "webm") or target not in ("720", "1080"):
+        return None
+    duration = _number((probe.get("format") or {}).get("duration"))
+    if duration is None:
+        try:
+            duration = _number(float((probe.get("format") or {}).get("duration", "")))
+        except (ValueError, TypeError):
+            return None
+    if duration is None or not 0 < duration <= MAX_UPSCALE_SECONDS:
+        return None
+    video = next((stream for stream in probe.get("streams", []) if stream.get("codec_type") == "video"), {})
+    w, h = video.get("width"), video.get("height")
+    if type(w) is not int or type(h) is not int or min(w, h) < 16 or (video.get("disposition") or {}).get("attached_pic"):
+        return None
+    if video.get("pix_fmt") != "yuv420p" or video.get("sample_aspect_ratio") not in (None, "N/A", "0:1", "1:1"):
+        return None
+    if (video.get("color_transfer") in ("smpte2084", "arib-std-b67")
+            or video.get("color_primaries") == "bt2020"
+            or video.get("color_range") == "pc"
+            or video.get("field_order") not in (None, "unknown", "progressive")):
+        return None
+    rotates = [item["rotation"] for item in video.get("side_data_list", []) if "rotation" in item]
+    if not rotates and (tag_rotation := (video.get("tags") or {}).get("rotate")) is not None:
+        try:
+            rotates = [int(tag_rotation)]
+        except (ValueError, TypeError):
+            return None
+    if any(type(angle) is not int or angle % 90 for angle in rotates) or len(rotates) > 1:
+        return None
+    if rotates and rotates[0] % 180:
+        w, h = h, w
+    size = int(target)
+    if min(w, h) >= size:
+        return None
+    other_edge = 2 * round(max(w, h) * size / min(w, h) / 2)
+    if other_edge > MAX_UPSCALE_EDGE:
+        return None
+    return (other_edge, size) if w >= h else (size, other_edge)
 
 
 def choose_tracks(info: dict, quality: str, output: str) -> tuple[list[dict], str]:
@@ -384,7 +449,7 @@ def choose_tracks(info: dict, quality: str, output: str) -> tuple[list[dict], st
         if not audio:
             raise EngineError("이 미디어에는 오디오 트랙이 없습니다.")
         pure = [track for track in audio if not _has_video(track)]
-        chosen = max(pure or audio, key=lambda track: (_number(track.get("abr")) or _number(track.get("tbr")) or 0, _number(track.get("asr")) or 0))
+        chosen = max(pure or audio, key=_audio_score)
         return [chosen], output
     video = [track for track in usable if _has_video(track)]
     if output == "mp4":
@@ -392,25 +457,31 @@ def choose_tracks(info: dict, quality: str, output: str) -> tuple[list[dict], st
     elif output == "webm":
         video = [track for track in video if _webm_video(track) and (not _has_audio(track) or _audio_compatible(track, "webm"))]
     if quality != "highest":
-        video = [track for track in video if not _number(track.get("height")) or track["height"] <= int(quality)]
+        video = [track for track in video if _source_resolution(track) <= int(quality)]
     if not video:
         if output == "original" and not any(_has_video(track) for track in usable):
             chosen = max(usable, key=lambda track: _number(track.get("abr")) or _number(track.get("tbr")) or 0)
             return [chosen], chosen["ext"]
         raise EngineError("선택한 화질과 저장 형식에 맞는 영상이 없습니다. 원본 형식이나 더 높은 화질 상한을 선택하세요.")
-    chosen = max(video, key=_format_score)
-    container = output if output != "original" else (chosen["ext"] if chosen["ext"] in ("mp4", "webm", "mkv", "mov", "avi") else "mkv")
-    tracks = [chosen]
-    if not _has_audio(chosen):
-        audio = [track for track in usable if not _has_video(track) and _has_audio(track)]
-        compatible = [track for track in audio if _audio_compatible(track, container)]
-        if not compatible and output == "original" and audio:
+    audio = [track for track in usable if not _has_video(track) and _has_audio(track)]
+    preferred_audio = {name: max((track for track in audio if _audio_compatible(track, name)),
+                                 key=_audio_score, default=None)
+                       for name in ("mp4", "webm", "mkv", "mov", "avi")}
+    # Rank only after confirming a coherent video/audio pair is possible.
+    # A high rendition without compatible audio must not hide a lower one.
+    for chosen in sorted(video, key=_format_score, reverse=True):
+        container = output if output != "original" else (chosen["ext"] if chosen["ext"] in preferred_audio else "mkv")
+        if _has_audio(chosen):
+            return [chosen], container
+        compatible = preferred_audio[container]
+        if compatible is None and output == "original" and audio:
             container = "mkv"
-            compatible = audio
-        if not compatible:
-            raise EngineError("호환되는 오디오 트랙이 없습니다. 원본 또는 MKV 형식을 선택하세요.")
-        tracks.append(max(compatible, key=lambda track: (_number(track.get("abr")) or _number(track.get("tbr")) or 0, _number(track.get("asr")) or 0)))
-    return tracks, container
+            compatible = preferred_audio[container]
+        if compatible is not None:
+            return [chosen, compatible], container
+        if not any(_has_audio(track) for track in usable):
+            return [chosen], container
+    raise EngineError("호환되는 오디오 트랙이 없습니다. 원본 또는 MKV 형식을 선택하세요.")
 
 
 def _media_signature(path: Path):
@@ -517,11 +588,29 @@ class Engine:
             raise DownloadCancelled("다운로드를 취소했습니다.") from None
 
     def _fragment_workers(self, track: dict) -> int:
-        if track.get("protocol") not in ("m3u8", "m3u8_native", "http_dash_segments"):
+        protocol = track.get("protocol")
+        if protocol not in ("m3u8", "m3u8_native", "http_dash_segments"):
             return 1
+        fragments = track.get("fragments")
+        # Native HLS expands a standard playlist inside yt-dlp, so formats
+        # commonly carry the playlist URL instead of a fragment array.
+        prepared = (isinstance(fragments, list) and len(fragments) >= 12
+                    or protocol in ("m3u8", "m3u8_native")
+                    and (bool(track.get("manifest_url")) or urlsplit(track.get("url") or "").path.lower().endswith(".m3u8")))
+        latency = _number(track.get("manifest_latency_ms")) or 0
+        stages = self.resources.snapshot() if prepared and latency >= FRAGMENT_BURST_LATENCY_MS else None
         with self._settings_lock:
-            workers = fragment_parallelism(self._concurrency_setting)
-        # A smaller injected budget is useful for deterministic local checks.
+            workers = fragment_parallelism(self._concurrency_setting,
+                                           prepared_fragments=bool(stages and not stages["network"]["waiting"]),
+                                           active_jobs=stages["jobs"]["used"] if stages else None,
+                                           manifest_latency_ms=latency)
+        if stages:
+            network = stages["network"]
+            # A newly arriving job can take the free normal share rather than
+            # waiting for a larger lease behind an already-running burst.
+            available = network["capacity"] - network["used"]
+            if available >= MAX_FRAGMENT_DOWNLOADS:
+                workers = min(workers, available)
         return min(workers, self.resources.capacities["network"])
 
     def remove_history(self, job_id: str):
@@ -535,11 +624,14 @@ class Engine:
         url = self._private_urls.get(job_id, job["url"])
         if job["requires_url"] and job_id not in self._private_urls:
             raise EngineError("새 미디어 직접 주소를 붙여 넣어 다시 시도하세요. 비공개 주소 매개변수는 저장하지 않았습니다.")
-        return DownloadRequest(url, job["folder"], job["quality"], job["output"], bool(job["scan"]), job_id)
+        return DownloadRequest(url, job["folder"], job["quality"], job["output"], bool(job["scan"]), job_id,
+                               job["upscale"])
 
     def _validate_request(self, request: DownloadRequest) -> tuple[str, bool, Path, str]:
         if not isinstance(request, DownloadRequest) or request.quality not in QUALITIES or request.output not in OUTPUTS or type(request.scan) is not bool:
             raise EngineError("지원하는 다운로드 화질과 저장 형식을 선택하세요.")
+        if request.upscale not in UPSCALE_TARGETS or (request.upscale != "off" and request.output in ("mp3", "m4a")):
+            raise EngineError("영상 저장 작업에만 720p 또는 1080p 확대를 선택할 수 있습니다.")
         url, youtube = canonical_url(request.url)
         try:
             folder = Path(request.folder).expanduser()
@@ -550,7 +642,7 @@ class Engine:
             raise EngineError("실제로 존재하는 저장 폴더의 전체 경로를 선택하세요.") from None
         if request.job_id is not None and (not isinstance(request.job_id, str) or not JOB_ID.fullmatch(request.job_id)):
             raise EngineError("다운로드 기록 식별자가 올바르지 않습니다.")
-        return url, youtube, folder, _digest(url, folder, request.quality, request.output)
+        return url, youtube, folder, _digest(url, folder, request.quality, request.output, request.upscale)
 
     def _dependencies(self, youtube: bool, cancel: threading.Event):
         _check_cancel(cancel)
@@ -612,6 +704,94 @@ class Engine:
                 "extractor_args": {"youtube": {"fetch_pot": ["never"]}, "youtube-ejs": {"jitless": ["true"]}}}
 
     def _extract(self, downloader, url: str, youtube: bool, cancel: threading.Event) -> dict:
+        # Measure the manifest requests yt-dlp already makes. No extra probes,
+        # no cookie/header changes, and no cached identifiers across jobs.
+        urlopen = getattr(downloader, "urlopen", None)
+        if not callable(urlopen):
+            return self._extract_media(downloader, url, youtube, cancel)
+        manifest_latency: dict[str, float] = {}
+        validated_direct: set[str] = set()
+        direct_generation = 0
+        capture_direct = not youtube and not missav.applies(url) and urlsplit(url).path.lower().endswith(".m3u8")
+
+        def host(value):
+            try:
+                return urlsplit(value).netloc.lower() if isinstance(value, str) else ""
+            except ValueError:
+                return ""
+
+        def timed_open(request):
+            nonlocal direct_generation
+            source = request if isinstance(request, str) else getattr(request, "url", "")
+            try:
+                manifest = urlsplit(source).path.lower().endswith((".m3u8", ".mpd"))
+            except (ValueError, TypeError):
+                manifest = False
+            same_direct_url = capture_direct and source == url
+            if same_direct_url:
+                direct_generation += 1
+                validated_direct.discard(url)
+            generation = direct_generation
+            start = time.monotonic()
+            response = urlopen(request)
+            if same_direct_url and getattr(response, "status", None) == 200 and getattr(response, "url", None) == url:
+                # Generic already reads this direct HLS response. Reuse those
+                # exact bytes for our existing manifest check instead of a
+                # redundant GET; never skip the check on incomplete/changed URLs.
+                read = response.read
+                copied = bytearray()
+                capture_complete = False
+
+                def capture(amount=None):
+                    nonlocal capture_complete
+                    content = read(amount)
+                    if not capture_complete:
+                        if len(copied) + len(content) > missav.MAX_MANIFEST:
+                            capture_complete = True
+                            copied.clear()
+                        else:
+                            copied.extend(content)
+                            if amount is None or amount < 0 or (amount > 0 and not content):
+                                capture_complete = True
+                                try:
+                                    missav.validate_playlist(bytes(copied))
+                                except missav.MissavError:
+                                    pass
+                                else:
+                                    if generation == direct_generation:
+                                        validated_direct.add(url)
+                                copied.clear()
+                        if capture_complete:
+                            response.read = read
+                    return content
+
+                response.read = capture
+            if manifest and len(manifest_latency) < 64:
+                hostname = host(getattr(response, "url", None)) or host(source)
+                if hostname:
+                    elapsed = min(10_000, 1000 * (time.monotonic() - start))
+                    manifest_latency[hostname] = min(manifest_latency.get(hostname, elapsed), elapsed)
+            return response
+
+        downloader.urlopen = timed_open
+        try:
+            info = self._extract_media(downloader, url, youtube, cancel, validated_direct)
+        finally:
+            downloader.urlopen = urlopen
+        for track in info.get("formats") or [info]:
+            if not isinstance(track, dict):
+                continue
+            # Ignore extractor-provided values; accept only observations from
+            # this job, matching the track or an existing playlist source.
+            track.pop("manifest_latency_ms", None)
+            candidates = [manifest_latency[name] for key in ("url", "manifest_url")
+                          if (name := host(track.get(key))) in manifest_latency]
+            if candidates:
+                track["manifest_latency_ms"] = min(candidates)
+        return info
+
+    def _extract_media(self, downloader, url: str, youtube: bool, cancel: threading.Event,
+                       validated_direct: set[str] | None = None) -> dict:
         current = url
         page_title = None
         context = None
@@ -661,10 +841,10 @@ class Engine:
             direct_hls = urlsplit(current).path.lower().endswith(".m3u8") and any(
                 isinstance(track, dict) and track.get("url") == current
                 and track.get("protocol") in ("m3u8", "m3u8_native") for track in formats)
-            if direct_hls and not missav.is_media(current):
+            if direct_hls and not missav.is_media(current) and current not in (validated_direct or ()):
                 # Generic marks a media playlist by its own URL, while a master
-                # carries manifest_url. Validate the newly accepted direct body
-                # so encryption and error HTML cannot become supported formats.
+                # carries manifest_url. If the exact parsed response was not
+                # captured completely, take the pre-existing validation path.
                 _check_cancel(cancel)
                 try:
                     with downloader.urlopen(current) as response:
@@ -799,16 +979,18 @@ class Engine:
     def _probe(self, path: Path, ffprobe: Path, cancel: threading.Event):
         _media_signature(path)
         payload = self._run([str(ffprobe), "-v", "error", "-threads", str(FFMPEG_THREADS), "-protocol_whitelist", "file,pipe", "-show_entries",
-                             "format=format_name:stream=codec_type", "-of", "json", str(path)], cancel, timeout=60)
+                             "format=format_name,duration:stream=codec_type,width,height,pix_fmt,sample_aspect_ratio,color_transfer,color_primaries,color_range,field_order:stream_tags=rotate:stream_side_data=rotation:stream_disposition=attached_pic",
+                             "-of", "json", str(path)], cancel, timeout=60)
         try:
             info = json.loads(payload)
             if not any(stream.get("codec_type") in ("video", "audio") for stream in info.get("streams", [])):
                 raise ValueError()
         except (ValueError, TypeError, AttributeError):
             raise EngineError("다운로드한 파일에 올바른 영상이나 오디오가 없습니다. 최종 파일은 저장하지 않았습니다.") from None
+        return info
 
     def _process(self, sources: list[Path], tracks: list[dict], destination: Path, output: str,
-                 ffmpeg: Path, cancel: threading.Event):
+                 ffmpeg: Path, cancel: threading.Event, *, upscale_size: tuple[int, int] | None = None):
         arguments = [str(ffmpeg), "-hide_banner", "-loglevel", "error", "-nostdin", "-n",
                      "-filter_threads", str(FFMPEG_THREADS), "-filter_complex_threads", str(FFMPEG_THREADS)]
         for source in sources:
@@ -822,9 +1004,27 @@ class Engine:
                 arguments.extend(["-map", "0:v:0", "-map", "0:a:0?"])
             else:
                 arguments.extend(["-map", "0:a:0"])
-            arguments.extend(["-c", "copy"])
+            if upscale_size is None:
+                arguments.extend(["-c", "copy"])
+            else:
+                width, height = upscale_size
+                arguments.extend(["-vf", f"scale={width}:{height}:flags=lanczos,setsar=1", "-pix_fmt", "yuv420p", "-c:a", "copy"])
+                if destination.suffix == ".webm":
+                    arguments.extend(["-c:v", "libvpx-vp9", "-crf", "24", "-b:v", "0", "-deadline", "good", "-cpu-used", "3"])
+                else:
+                    # The bundled LGPL build excludes libx264. Prefer its OpenH264
+                    # encoder; fall back to native MPEG-4 Part 2 on other builds.
+                    encoders = self._run([str(ffmpeg), "-hide_banner", "-encoders"], cancel, timeout=12)
+                    if re.search(rb"(?m)^\s*V\S*\s+libopenh264\b", encoders):
+                        bitrate = "8M" if min(width, height) >= 1080 else "5M"
+                        arguments.extend(["-c:v", "libopenh264", "-b:v", bitrate])
+                    else:
+                        arguments.extend(["-c:v", "mpeg4", "-q:v", "2"])
         arguments.extend(["-threads", str(FFMPEG_THREADS), "-map_metadata", "-1", "-map_chapters", "-1", str(destination)])
-        self._run(arguments, cancel)
+        if upscale_size is None:
+            self._run(arguments, cancel)
+        else:
+            self._run(arguments, cancel, timeout=60 * 60)
 
     def _owned_directory(self, folder: Path, job_id: str, request_digest: str) -> Path:
         directory = folder / (".myvideoapp-" + job_id + ".tmp")
@@ -947,7 +1147,7 @@ class Engine:
                 self.store.insert({"job_id": job_id, "url": _public_source(url, youtube), "folder": str(folder),
                                    "quality": request.quality, "output": request.output, "stage": "queued",
                                    "requires_url": int(not youtube and bool(urlsplit(url).query)),
-                                   "request_digest": request_digest, "scan": int(request.scan)})
+                                   "request_digest": request_digest, "scan": int(request.scan), "upscale": request.upscale})
             self._active.add(job_id)
             self._private_urls[job_id] = url
 
@@ -987,10 +1187,20 @@ class Engine:
             track_index = 0
             tracks = []
             totals: list[int | None] = []
+            last_progress_time = None
+            last_progress_track = None
 
             def hook(value):
+                nonlocal last_progress_time, last_progress_track
+                # yt-dlp may invoke hooks per small block across fragment threads.
+                # Preserve cancellation and track completion, not every UI update.
+                _check_cancel(cancel)
                 with progress_lock:
-                    _check_cancel(cancel)
+                    now = time.monotonic()
+                    if (last_progress_track == track_index and last_progress_time is not None
+                            and now - last_progress_time < 0.1 and value.get("status") != "finished"):
+                        return
+                    last_progress_time, last_progress_track = now, track_index
                     downloaded_value = _number(value.get("downloaded_bytes"))
                     downloaded = int(downloaded_value if downloaded_value is not None else _number(value.get("total_bytes")) or 0)
                     current_total = _number(value.get("total_bytes")) or _number(value.get("total_bytes_estimate"))
@@ -1043,6 +1253,7 @@ class Engine:
             # repeated safely. Future matching retries use v1.18 continuedl.
             identity_path.write_text(selection, encoding="ascii")
             sources = []
+            source_probe = {}
             # Sequential tracks share only this job's yt-dlp request handlers.
             # dl() creates a new FileDownloader for each track, so its fragment
             # count must match that track's network lease before the call.
@@ -1091,28 +1302,43 @@ class Engine:
                             error_phase = track_label + " 파일 검사"
                             with self._activity_phase("probe", job_id=job_id, stage="probing", state=activity_state,
                                                       track_index=track_index):
-                                self._probe(path, ffprobe, cancel)
-                        completed_bytes += path.stat().st_size
+                                report = self._probe(path, ffprobe, cancel)
+                                if track_index == 0 and request.upscale != "off":
+                                    source_probe = report or {}
+                        size = path.stat().st_size
+                        completed_bytes += size
                         activity_state["downloaded"] = completed_bytes
-                        totals[track_index] = path.stat().st_size
+                        totals[track_index] = size
                         track_activity["byte_count"] = totals[track_index]
                         sources.append(path)
             _check_cancel(cancel)
             self.store.update(job_id, stage="processing")
-            emit("processing", downloaded=completed_bytes, total=completed_bytes, message="오디오를 변환하고 있습니다." if request.output in ("mp3", "m4a") else "미디어 저장 형식을 준비하고 있습니다.")
+            upscale_size = _upscale_dimensions(source_probe, request.upscale, container)
+            processing_message = ("영상 해상도를 확대하고 있습니다." if upscale_size else
+                                  "오디오를 변환하고 있습니다." if request.output in ("mp3", "m4a") else
+                                  "미디어 저장 형식을 준비하고 있습니다.")
+            emit("processing", downloaded=completed_bytes, total=completed_bytes, message=processing_message)
             prepared = directory / ("finished." + container)
             if prepared.exists():
                 if prepared.is_symlink() or not prepared.is_file():
                     raise EngineError("임시 출력 파일이 안전하지 않습니다. 다른 저장 폴더를 선택하세요.")
                 prepared.unlink()
             with self._resource("processing", cancel):
-                error_phase = "영상·오디오 병합" if len(sources) > 1 else "미디어 변환"
-                operation = "convert" if request.output in ("mp3", "m4a") else "merge" if len(sources) > 1 else "remux"
+                error_phase = "영상 확대" if upscale_size else "영상·오디오 병합" if len(sources) > 1 else "미디어 변환"
+                operation = "convert" if upscale_size or request.output in ("mp3", "m4a") else "merge" if len(sources) > 1 else "remux"
                 with self._activity_phase("processing", job_id=job_id, stage="processing", state=activity_state,
                                           operation=operation, track_count=len(sources), output=request.output):
-                    self._process(sources, tracks, prepared, request.output, ffmpeg, cancel)
+                    if upscale_size is None:
+                        self._process(sources, tracks, prepared, request.output, ffmpeg, cancel)
+                    else:
+                        self._process(sources, tracks, prepared, request.output, ffmpeg, cancel, upscale_size=upscale_size)
                 with self._activity_phase("probe", job_id=job_id, stage="probing", state=activity_state):
-                    self._probe(prepared, ffprobe, cancel)
+                    result_probe = self._probe(prepared, ffprobe, cancel)
+                    if upscale_size:
+                        video = next((stream for stream in result_probe.get("streams", [])
+                                      if stream.get("codec_type") == "video"), {})
+                        if (video.get("width"), video.get("height")) != upscale_size:
+                            raise EngineError("저장 전 확대 해상도를 확인하지 못했습니다.")
             _check_cancel(cancel)
             error_phase = "최종 파일 저장"
             with self._activity_phase("publish", job_id=job_id, stage="publishing", state=activity_state,
@@ -1131,6 +1357,10 @@ class Engine:
                             scan_activity["outcome"] = "not_supported"
                         elif message != "저장하고 Microsoft Defender 검사를 마쳤습니다.":
                             scan_activity["outcome"] = "unavailable"
+            if upscale_size:
+                message += f" 확대본: {upscale_size[0]}×{upscale_size[1]} (보간)."
+            elif request.upscale != "off":
+                message += " 확대 조건에 맞지 않아 원본 해상도를 유지했습니다."
             self.store.update(job_id, stage="complete", filepath=str(published), message=message)
             self._clean_owned(directory, job_id, request_digest, remove=True)
             emit("complete", percent=100.0, downloaded=completed_bytes, total=completed_bytes, filepath=str(published), message=message)

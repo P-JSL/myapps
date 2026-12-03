@@ -142,6 +142,26 @@ class DesktopGuiTests(unittest.TestCase):
         self.assertEqual(len(added), 1)
         return added.pop()
 
+    def test_upscale_is_a_one_shot_video_option_and_retry_keeps_it(self):
+        self._select_destination()
+        self.assertEqual(self.window.upscale_combo.currentData(), "off")
+        self.window.upscale_combo.setCurrentIndex(self.window.upscale_combo.findData("1080"))
+        job_id = self._add_video(VIDEO_A)
+        self.assertEqual(self.window.items[job_id].request.upscale, "1080")
+        self.assertEqual(self.window.upscale_combo.currentData(), "off")
+        process_until(self.application, lambda: not self.window.workers)
+        self.assertEqual(self.engine.store.get(job_id)["upscale"], "1080")
+        self.window.retry_download(job_id)
+        self.assertEqual(self.window.items[job_id].request.upscale, "1080")
+        process_until(self.application, lambda: not self.window.workers)
+
+        self.window.output_combo.setCurrentIndex(self.window.output_combo.findData("mp3"))
+        self.assertFalse(self.window.upscale_combo.isEnabled())
+        self.window.upscale_combo.setCurrentIndex(self.window.upscale_combo.findData("720"))
+        audio = self._add_video(VIDEO_B)
+        self.assertEqual(self.window.items[audio].request.upscale, "off")
+        process_until(self.application, lambda: not self.window.workers)
+
     def test_invalid_url_and_cancelled_first_folder_selection_do_not_enqueue(self):
         with patch.object(QFileDialog, "getExistingDirectory", return_value="") as dialog:
             self.window.url_input.setText("not a media URL")

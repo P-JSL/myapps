@@ -37,8 +37,17 @@ def effective_concurrency(value, cpu_count: int | None = None) -> int:
     return max(2, min(4, cpus // 2))
 
 
-def fragment_parallelism(setting) -> int:
-    return max(1, min(MAX_FRAGMENT_DOWNLOADS, NETWORK_BUDGET // effective_concurrency(setting)))
+def fragment_parallelism(setting, *, prepared_fragments: bool = False,
+                         active_jobs: int | None = None, manifest_latency_ms: float = 0) -> int:
+    jobs = effective_concurrency(setting)
+    current_jobs = jobs if active_jobs is None else active_jobs
+    if prepared_fragments and current_jobs <= 2:
+        # Reserve at least the normal four-unit lease for another job. Twelve
+        # only helps a lone transfer whose observed request delay is large.
+        if current_jobs <= 1 and manifest_latency_ms >= 100:
+            return NETWORK_BUDGET - MAX_FRAGMENT_DOWNLOADS
+        return min(8, NETWORK_BUDGET // 2)
+    return max(1, min(MAX_FRAGMENT_DOWNLOADS, NETWORK_BUDGET // jobs))
 
 
 def normalize_host_concurrency(value, default: int = DEFAULT_HOST_DOWNLOADS) -> int:
