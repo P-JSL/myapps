@@ -1,0 +1,104 @@
+name: Verify Windows no-cache timing pilot
+
+on:
+  push:
+    branches: [codex/windows-verify-no-cache-speed]
+
+permissions:
+  contents: read
+
+jobs:
+  windows-no-cache-speed:
+    if: github.repository == 'P-JSL/myapps' && github.ref == 'refs/heads/codex/windows-verify-no-cache-speed'
+    runs-on: windows-2025
+    timeout-minutes: 20
+    env:
+      PYTHONUTF8: '1'
+      NO_PROXY: '127.0.0.1,localhost'
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Preserve exact source bytes
+        run: git config --global core.autocrlf false
+
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ github.sha }}
+          path: pilot
+          persist-credentials: false
+          sparse-checkout: |
+            tests
+            desktop
+
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: 648e5e43430c545c90a4602f3f4acff8bbc36ae8
+          path: baseline
+          persist-credentials: false
+          sparse-checkout: |
+            desktop
+            scripts
+
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: a904219a89ec9a47769f01d957173fde9d6e08d8
+          path: candidate
+          persist-credentials: false
+          sparse-checkout: |
+            desktop
+            scripts
+
+      - name: Build both exact desktop source trees with one locked offline runtime
+        timeout-minutes: 7
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ((git -C baseline rev-parse HEAD) -ne '648e5e43430c545c90a4602f3f4acff8bbc36ae8' -or
+              (git -C candidate rev-parse HEAD) -ne 'a904219a89ec9a47769f01d957173fde9d6e08d8') {
+            throw 'Source revisions mismatch'
+          }
+          $lockBase = (Get-FileHash baseline/desktop/dependencies-lock.json -Algorithm SHA256).Hash
+          $lockCandidate = (Get-FileHash candidate/desktop/dependencies-lock.json -Algorithm SHA256).Hash
+          if ($lockBase -ne $lockCandidate -or $lockBase.ToLowerInvariant() -ne '759ce4816ea2ab2efeedf7a8702da709772c21e87213531f9c91ddc55ce8be43') { throw 'Runtime lock file identity mismatch' }
+          $staging = Join-Path $env:RUNNER_TEMP 'pilot-windows-no-cache'
+          $inputs = Join-Path $staging 'runtime-inputs-not-media'
+          New-Item -ItemType Directory -Force $inputs | Out-Null
+          gh release download v1.19.4 --repo P-JSL/myapps --dir $inputs --pattern my-video-app-desktop-windows-x64.zip
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          foreach ($name in @('baseline', 'candidate')) {
+            $output = Join-Path $staging "$name-bundle.zip"
+            $opts = @('--cache', $inputs, '--output', $output)
+            if ($name -eq 'candidate') { $opts += '--offline' }
+            python -B "$name/scripts/build-desktop.py" @opts
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            Expand-Archive -LiteralPath $output -DestinationPath (Join-Path $staging $name)
+            Remove-Item -LiteralPath $output
+          }
+          "PILOT_WIN_ROOT=$staging" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
+      - name: Verify real Windows cancellation, cleanup, and fresh HLS guard
+        timeout-minutes: 2
+        run: |
+          $root = Join-Path $env:PILOT_WIN_ROOT 'candidate/MyVideoApp'
+          $python = Join-Path $root 'runtime/python/python.exe'
+          & $python -I -B pilot/tests/test_windows_no_cache_exit.py --app-root $root
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Measure matched no-cache Windows downloader pairs
+        timeout-minutes: 10
+        run: |
+          $base = Join-Path $env:PILOT_WIN_ROOT 'baseline/MyVideoApp'
+          $candidate = Join-Path $env:PILOT_WIN_ROOT 'candidate/MyVideoApp'
+          $python = Join-Path $candidate 'runtime/python/python.exe'
+          & $python -I -B pilot/tests/windows_no_cache_speed_pilot.py --base $base --candidate $candidate --fixture pilot/tests/fixtures/desktop-source.mp4 --report artifacts/windows-no-cache-speed/pilot.json
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Retain timing metadata only
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: windows-no-cache-speed-pilot-${{ github.run_id }}
+          path: artifacts/windows-no-cache-speed/pilot.json
+          if-no-files-found: warn
+          retention-days: 3
