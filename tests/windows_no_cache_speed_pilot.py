@@ -61,8 +61,8 @@ def canonical_hash(value):
     return sha_bytes(json.dumps(value, sort_keys=True, separators=(",", ":")).encode("ascii"))
 
 
-def run_tool(args, timeout=30):
-    cp = subprocess.run([str(a) for a in args], capture_output=True, timeout=timeout)
+def run_tool(args, timeout=30, cwd=None):
+    cp = subprocess.run([str(a) for a in args], capture_output=True, timeout=timeout, cwd=cwd)
     if cp.returncode:
         raise RuntimeError(f"{Path(args[0]).name} returned {cp.returncode}")
     return cp.stdout
@@ -98,14 +98,19 @@ def bundle_identity(root, edition):
 def fixture(root, source, work):
     require(sha_file(source) == SEED_SHA, "Owned fixture does not match pinned SHA-256")
     ffmpeg = bin_path(root, "ffmpeg/ffmpeg.exe")
-    direct = work / "owned.mp4"
-    run_tool((ffmpeg, "-v", "error", "-nostdin", "-stream_loop", "23", "-i", source,
-              "-map", "0:v:0", "-map", "0:a:0", "-c", "copy", direct))
-    run_tool((ffmpeg, "-v", "error", "-nostdin", "-i", direct, "-c", "copy", "-f", "hls",
-              "-hls_time", "1", "-hls_list_size", "0", "-hls_segment_filename", work / "chunk-%03d.ts",
-              work / "media.m3u8"))
-    run_tool((ffmpeg, "-v", "error", "-nostdin", "-i", direct, "-c", "copy", "-f", "dash",
-              "-seg_duration", "1", "-use_template", "0", "-use_timeline", "0", work / "owned.mpd"))
+    # dashenc locates segment output from the last slash in the MPD URL;
+    # native Windows paths can use backslashes. Keep all outputs inside the
+    # fixture cwd and name every DASH segment explicitly.
+    run_tool((ffmpeg, "-v", "error", "-nostdin", "-stream_loop", "23", "-i", source.as_posix(),
+              "-map", "0:v:0", "-map", "0:a:0", "-c", "copy", "owned.mp4"), cwd=work)
+    run_tool((ffmpeg, "-v", "error", "-nostdin", "-i", "owned.mp4", "-c", "copy", "-f", "hls",
+              "-hls_time", "1", "-hls_list_size", "0", "-hls_segment_filename", "chunk-%03d.ts",
+              "media.m3u8"), cwd=work)
+    run_tool((ffmpeg, "-v", "error", "-nostdin", "-i", "owned.mp4", "-c", "copy", "-f", "dash",
+              "-seg_duration", "1", "-use_template", "0", "-use_timeline", "0", "-dash_segment_type", "mp4",
+              "-init_seg_name", "init-stream$RepresentationID$.m4s",
+              "-media_seg_name", "chunk-stream$RepresentationID$-$Number%05d$.m4s",
+              "owned.mpd"), cwd=work)
     (work / "master.m3u8").write_bytes(
         b'#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=480000,RESOLUTION=320x180,CODECS="avc1.64001f,mp4a.40.2"\nmedia.m3u8\n')
     data = {p.name: p.read_bytes() for p in work.iterdir() if p.is_file() and p.suffix in MIMES}
