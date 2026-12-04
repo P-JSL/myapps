@@ -2,14 +2,14 @@ name: Verify same-parent Windows package trust
 
 on:
   push:
-    branches: [codex/windows-diagnose-mp4-common-staging]
+    branches: [codex/windows-diagnose-mp4-common-staging-attrs]
 
 permissions:
   contents: read
 
 jobs:
   windows-mp4-common-staging:
-    if: github.repository == 'P-JSL/myapps' && github.ref == 'refs/heads/codex/windows-diagnose-mp4-common-staging'
+    if: github.repository == 'P-JSL/myapps' && github.ref == 'refs/heads/codex/windows-diagnose-mp4-common-staging-attrs'
     runs-on: windows-2025
     timeout-minutes: 15
     env:
@@ -47,10 +47,18 @@ jobs:
           if ($lock -ne '759ce4816ea2ab2efeedf7a8702da709772c21e87213531f9c91ddc55ce8be43') { throw 'Runtime lock mismatch' }
 
           $parent = Get-Item -LiteralPath $env:RUNNER_TEMP -Force
+          $level = 0
           for ($p = $parent; $null -ne $p; $p = $p.Parent) {
-            if (-not $p.PSIsContainer -or ($p.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
-              throw 'Runner staging has a junction or reparse point'
-            }
+            $exists = [bool]$p.Exists
+            $flags = [IO.FileAttributes]0
+            if ($exists) { $flags = $p.Attributes }
+            $isDirectory = ($flags -band [IO.FileAttributes]::Directory) -ne 0
+            $isReparsePoint = ($flags -band [IO.FileAttributes]::ReparsePoint) -ne 0
+            Write-Host ('staging ancestor {0}: exists={1}; directory={2}; reparse={3}' -f $level,$exists,$isDirectory,$isReparsePoint)
+            if (-not $exists) { throw 'Runner staging ancestor does not exist' }
+            if (-not $isDirectory) { throw 'Runner staging ancestor is not a directory' }
+            if ($isReparsePoint) { throw 'Runner staging ancestor has a reparse point' }
+            $level += 1
           }
           $staging = Join-Path $parent.FullName ('mp4s-' + (New-Guid).Guid.Substring(0,8))
           New-Item -ItemType Directory -Path $staging | Out-Null
