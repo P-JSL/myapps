@@ -1,0 +1,75 @@
+name: Diagnose Windows owned MP4 readiness
+
+on:
+  push:
+    branches: [codex/windows-diagnose-mp4-registry-cancel]
+
+permissions:
+  contents: read
+
+jobs:
+  windows-mp4-cancel-diagnostic:
+    if: github.repository == 'P-JSL/myapps' && github.ref == 'refs/heads/codex/windows-diagnose-mp4-registry-cancel'
+    runs-on: windows-2025
+    timeout-minutes: 15
+    env:
+      PYTHONUTF8: '1'
+      NO_PROXY: '127.0.0.1,localhost'
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Preserve exact source bytes
+        run: git config --global core.autocrlf false
+
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ github.sha }}
+          path: validation
+          persist-credentials: false
+          sparse-checkout: |
+            tests
+
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: a904219a89ec9a47769f01d957173fde9d6e08d8
+          path: candidate
+          persist-credentials: false
+          sparse-checkout: |
+            desktop
+            scripts
+
+      - name: Build exact candidate from locked runtime
+        timeout-minutes: 7
+        run: |
+          if ((git -C candidate rev-parse HEAD) -ne 'a904219a89ec9a47769f01d957173fde9d6e08d8') { throw 'Source revision mismatch' }
+          $lock = (Get-FileHash candidate/desktop/dependencies-lock.json -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($lock -ne '759ce4816ea2ab2efeedf7a8702da709772c21e87213531f9c91ddc55ce8be43') { throw 'Runtime lock mismatch' }
+          $staging = Join-Path $env:RUNNER_TEMP 'owned-mp4-cancel-diagnostic'
+          $inputs = Join-Path $staging 'runtime-inputs-not-media'
+          New-Item -ItemType Directory -Force $inputs | Out-Null
+          $runtimeAsset = 'my-video-app-desktop-windows-x64.zip'
+          Invoke-WebRequest -ErrorAction Stop -Uri "https://github.com/P-JSL/myapps/releases/download/v1.19.4/$runtimeAsset" -OutFile (Join-Path $inputs $runtimeAsset)
+          $bundle = Join-Path $staging 'candidate-bundle.zip'
+          python -B candidate/scripts/build-desktop.py --cache $inputs --output $bundle
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Expand-Archive -LiteralPath $bundle -DestinationPath $staging
+          Remove-Item -LiteralPath $bundle
+          "DIAG_ROOT=$staging" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
+      - name: Diagnose native cancellation with stock and opted-in packages
+        timeout-minutes: 5
+        run: |
+          $root = Join-Path $env:DIAG_ROOT 'MyVideoApp'
+          $python = Join-Path $root 'runtime/python/python.exe'
+          & $python -I -B validation/tests/windows_owned_mp4_cancel_diagnostic.py --candidate $root --report artifacts/owned-mp4-cancel-diagnostic.json
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Retain typed diagnostic metadata only
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: owned-mp4-cancel-diagnostic-${{ github.run_id }}
+          path: artifacts/owned-mp4-cancel-diagnostic.json
+          if-no-files-found: warn
+          retention-days: 3
