@@ -1,0 +1,87 @@
+name: Verify same-parent Windows package trust
+
+on:
+  push:
+    branches: [codex/windows-diagnose-mp4-common-staging]
+
+permissions:
+  contents: read
+
+jobs:
+  windows-mp4-common-staging:
+    if: github.repository == 'P-JSL/myapps' && github.ref == 'refs/heads/codex/windows-diagnose-mp4-common-staging'
+    runs-on: windows-2025
+    timeout-minutes: 15
+    env:
+      PYTHONUTF8: '1'
+      NO_PROXY: '127.0.0.1,localhost'
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Preserve exact source bytes
+        run: git config --global core.autocrlf false
+
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ github.sha }}
+          path: validation
+          persist-credentials: false
+          sparse-checkout: |
+            tests
+
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: a904219a89ec9a47769f01d957173fde9d6e08d8
+          path: candidate
+          persist-credentials: false
+          sparse-checkout: |
+            desktop
+            scripts
+
+      - name: Extract both exact packages with the same staging procedure
+        timeout-minutes: 8
+        run: |
+          if ((git -C candidate rev-parse HEAD) -ne 'a904219a89ec9a47769f01d957173fde9d6e08d8') { throw 'Source revision mismatch' }
+          $lock = (Get-FileHash candidate/desktop/dependencies-lock.json -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($lock -ne '759ce4816ea2ab2efeedf7a8702da709772c21e87213531f9c91ddc55ce8be43') { throw 'Runtime lock mismatch' }
+
+          $parent = Get-Item -LiteralPath $env:RUNNER_TEMP -Force
+          for ($p = $parent; $null -ne $p; $p = $p.Parent) {
+            if (-not $p.PSIsContainer -or ($p.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+              throw 'Runner staging has a junction or reparse point'
+            }
+          }
+          $staging = Join-Path $parent.FullName ('mp4s-' + (New-Guid).Guid.Substring(0,8))
+          New-Item -ItemType Directory -Path $staging | Out-Null
+          $created = Get-Item -LiteralPath $staging -Force
+          if ($created.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Unsafe staging directory' }
+
+          $inputs = Join-Path $created.FullName 'verified-runtime-inputs'
+          New-Item -ItemType Directory -Path $inputs | Out-Null
+          $runtimeAsset = 'my-video-app-desktop-windows-x64.zip'
+          Invoke-WebRequest -ErrorAction Stop -Uri "https://github.com/P-JSL/myapps/releases/download/v1.19.4/$runtimeAsset" -OutFile (Join-Path $inputs $runtimeAsset)
+          $bundle = Join-Path $created.FullName 'exact-a904219.zip'
+          python -B candidate/scripts/build-desktop.py --cache $inputs --output $bundle
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          foreach ($arm in @('B','C')) {
+            Expand-Archive -LiteralPath $bundle -DestinationPath (Join-Path $created.FullName $arm)
+          }
+          Remove-Item -LiteralPath $bundle
+          "DIAG_SHARED=$($created.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
+      - name: Verify raw package trust and unchanged in-flight cancellation
+        timeout-minutes: 5
+        run: |
+          $python = Join-Path $env:DIAG_SHARED 'B/MyVideoApp/runtime/python/python.exe'
+          & $python -I -B validation/tests/windows_owned_mp4_common_staging.py --shared $env:DIAG_SHARED --report artifacts/windows-mp4-common-staging.json
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Upload sanitized path predicates and cancel outcomes
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: windows-mp4-common-staging-${{ github.run_id }}
+          path: artifacts/windows-mp4-common-staging.json
+          if-no-files-found: warn
+          retention-days: 3
