@@ -1,0 +1,75 @@
+name: Verify Windows opt-in denoise quality
+
+on:
+  push:
+    branches: [codex/windows-verify-opt-in-denoise]
+
+permissions:
+  contents: read
+
+jobs:
+  windows-opt-in-denoise:
+    if: github.repository == 'P-JSL/myapps' && github.ref == 'refs/heads/codex/windows-verify-opt-in-denoise'
+    runs-on: windows-2025
+    timeout-minutes: 15
+    env:
+      PYTHONUTF8: '1'
+      NO_PROXY: '127.0.0.1,localhost'
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Preserve exact source bytes
+        run: git config --global core.autocrlf false
+
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 2
+          sparse-checkout: |
+            desktop
+            scripts
+            tests
+
+      - name: Build a single SHA-verified unchanged Windows desktop bundle
+        timeout-minutes: 6
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $base = '151ff7c91a8f4a05f52c809dab23a0279ef2b17f'
+          $parent = (git rev-parse 'HEAD^').Trim()
+          if ($parent -ne $base) { throw 'Pilot parent revision mismatch' }
+          $changes = @(git diff --name-only $parent HEAD)
+          if ($changes.Count -ne 2 -or ($changes -notcontains '.github/workflows/verify-windows-opt-in-denoise.yml') -or ($changes -notcontains 'tests/windows_opt_in_denoise.py')) {
+            throw 'Unexpected package source changes'
+          }
+          $lock = (Get-FileHash desktop/dependencies-lock.json -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($lock -ne '759ce4816ea2ab2efeedf7a8702da709772c21e87213531f9c91ddc55ce8be43') { throw 'Runtime lock SHA mismatch' }
+          $staging = Join-Path $env:RUNNER_TEMP 'pilot-opt-in-denoise'
+          $inputs = Join-Path $staging 'inputs'
+          New-Item -ItemType Directory -Force $inputs | Out-Null
+          gh release download v1.19.4 --repo P-JSL/myapps --dir $inputs --pattern my-video-app-desktop-windows-x64.zip
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $output = Join-Path $staging 'exact.zip'
+          python -B scripts/build-desktop.py --cache $inputs --output $output
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Expand-Archive -LiteralPath $output -DestinationPath $staging
+          "OPT_IN_DENOISE_ROOT=$(Join-Path $staging 'MyVideoApp')" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
+      - name: Require actual packaged LGPL capability, then compare owned media
+        timeout-minutes: 8
+        run: |
+          $root = $env:OPT_IN_DENOISE_ROOT
+          $python = Join-Path $root 'runtime/python/python.exe'
+          & $python -I -B tests/windows_opt_in_denoise.py --app-root $root --report artifacts/windows-opt-in-denoise/report.json
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Retain aggregate measurements and hashes only
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: windows-opt-in-denoise-${{ github.run_id }}
+          path: artifacts/windows-opt-in-denoise/report.json
+          if-no-files-found: warn
+          retention-days: 3
