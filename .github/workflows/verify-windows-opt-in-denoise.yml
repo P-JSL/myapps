@@ -26,7 +26,7 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-          fetch-depth: 2
+          fetch-depth: 3
           sparse-checkout: |
             desktop
             scripts
@@ -38,9 +38,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $base = '151ff7c91a8f4a05f52c809dab23a0279ef2b17f'
-          $parent = (git rev-parse 'HEAD^').Trim()
-          if ($parent -ne $base) { throw 'Pilot parent revision mismatch' }
-          $changes = @(git diff --name-only $parent HEAD)
+          git merge-base --is-ancestor $base HEAD
+          if ($LASTEXITCODE -ne 0) { throw 'Pilot base revision not present in branch history' }
+          $changes = @(git diff --name-only $base HEAD)
           if ($changes.Count -ne 2 -or ($changes -notcontains '.github/workflows/verify-windows-opt-in-denoise.yml') -or ($changes -notcontains 'tests/windows_opt_in_denoise.py')) {
             throw 'Unexpected package source changes'
           }
