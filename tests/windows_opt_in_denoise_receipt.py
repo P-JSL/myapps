@@ -26,6 +26,7 @@ RUNTIME_HASH_KEYS = ("engine_sha256", "concurrency_sha256", "storage_sha256", "r
                      "python_sha256", "ffmpeg_sha256", "ffprobe_sha256")
 ROW_HASH_KEYS = ("source_and_selection_sha", "a_output_sha", "b_output_sha", "a_probe_sha", "b_probe_sha",
                  "a_b_audio_packets_sha", "a_b_pcm_sha", "source_sha", "truth_sha")
+PUBLISH_COUNT_CAP = 8
 SCORE_KEYS = ("ssim_y", "ssim_u", "ssim_v", "temporal_mean", "temporal_max", "cut_temporal_max", "marker_frame")
 
 
@@ -132,20 +133,45 @@ def frozen_summary(rows):
 
 
 def receipt(phase="runner_boundary", failure_type="InvalidOrMissingReport"):
-    return {"schema": "myapps-owned-windows-denoise-pair-diagnostic-v1",
+    return {"schema": "myapps-owned-windows-denoise-publish-identity-v1",
             "status": "not_measured", "phase": phase, "failure_type": failure_type,
             "performance_qualified": False, "release_qualified": False,
             "independent_visual_gate": "not_tested"}
 
 
+def typed_publish_shape(obj):
+    exact(obj, ("reason", "output_entry_count_capped", "same_job_named_stage"))
+    reason, count, stage = obj["reason"], obj["output_entry_count_capped"], obj["same_job_named_stage"]
+    demand(type(reason) is str and type(stage) is str)
+    if reason in ("root_unavailable", "root_not_original", "root_list_unavailable"):
+        demand(count is None and stage == "not_checked")
+    else:
+        demand(reason in ("return_outside", "return_unavailable", "return_not_ordinary", "entry_count",
+                          "entry_name", "entry_unavailable", "entry_not_same_ordinary_file"))
+        demand(type(count) is int and 0 <= count <= PUBLISH_COUNT_CAP)
+        demand(stage == "not_checked" or (stage == "absent" and count < PUBLISH_COUNT_CAP)
+               or (stage == "not_seen_with_cap" and count == PUBLISH_COUNT_CAP)
+               or (stage in ("empty", "nonempty", "not_plain_dir", "unavailable") and count >= 1))
+        if reason == "entry_count":
+            demand(count != 1)
+        if reason in ("entry_name", "entry_unavailable", "entry_not_same_ordinary_file"):
+            demand(count == 1)
+    return {"reason": reason, "output_entry_count_capped": count, "same_job_named_stage": stage}
+
+
 def typed_pair_stop(obj, rows, failure):
-    exact(obj, ("pair_ordinal", "operation", "gate"))
+    demand(type(obj) is dict)
+    publish = obj.get("gate") == "publish_staging_count"
+    exact(obj, ("pair_ordinal", "operation", "gate", "publish_shape") if publish else ("pair_ordinal", "operation", "gate"))
     ordinal, operation, gate = obj["pair_ordinal"], obj["operation"], obj["gate"]
     demand(type(ordinal) is int and 1 <= ordinal <= 12 and ordinal == len(rows) + 1)
     demand(type(operation) is str and operation in PAIR_STEP_GATE)
     demand(type(gate) is str and (gate == "unclassified" or
            (failure == "RuntimeError" and gate in PAIR_STEP_GATE[operation])))
-    return {"pair_ordinal": ordinal, "operation": operation, "gate": gate}
+    result = {"pair_ordinal": ordinal, "operation": operation, "gate": gate}
+    if publish:
+        result["publish_shape"] = typed_publish_shape(obj["publish_shape"])
+    return result
 
 
 def project(data, native_ok):

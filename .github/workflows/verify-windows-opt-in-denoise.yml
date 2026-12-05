@@ -1,8 +1,8 @@
-name: Diagnose frozen Windows owned denoise first stopping gate
+name: Verify frozen Windows owned denoise publication identity
 
 on:
   push:
-    branches: [codex/windows-verify-opt-in-denoise-pair-diagnostic]
+    branches: [codex/windows-verify-opt-in-denoise-publish-identity]
     paths:
       - .github/workflows/verify-windows-opt-in-denoise.yml
       - tests/windows_opt_in_denoise.py
@@ -12,12 +12,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: windows-owned-opt-in-denoise-pair-diagnostic
+  group: windows-owned-opt-in-denoise-publish-identity
   cancel-in-progress: false
 
 jobs:
   windows-opt-in-denoise:
-    if: github.repository == 'P-JSL/myapps' && github.ref == 'refs/heads/codex/windows-verify-opt-in-denoise-pair-diagnostic' && github.event_name == 'push' && github.event.created == true && github.event.repository.private == false && github.run_attempt == 1
+    if: github.repository == 'P-JSL/myapps' && github.ref == 'refs/heads/codex/windows-verify-opt-in-denoise-publish-identity' && github.event_name == 'push' && github.event.created == true && github.event.repository.private == false && github.run_attempt == 1
     runs-on: windows-2025
     timeout-minutes: 27
     env:
@@ -48,13 +48,13 @@ jobs:
           if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or $env:RUNNER_OS -ne 'Windows' -or $env:RUNNER_ARCH -ne 'X64' -or $env:GITHUB_WORKFLOW_SHA -cne $env:GITHUB_SHA) { throw 'Unexpected Windows test allocation.' }
           python -I -B -c "import os,struct,sys; assert sys.platform=='win32' and struct.calcsize('P')==8 and os.cpu_count()==4"
           if ($LASTEXITCODE -ne 0) { throw 'Expected native Windows x64 with four logical CPUs.' }
-          $parent = 'f50ef762b93833b2c39b5bd828b8e0a3614e3526'
+          $parent = '37e935324e6f3fd4af77168950826c09401d564f'
           $head = git rev-parse HEAD
           if ($LASTEXITCODE -ne 0 -or $head -cne $env:GITHUB_SHA) { throw 'Unexpected test checkout.' }
           $parents = @((git show -s --format='%P' HEAD) -split ' ')
           if ($LASTEXITCODE -ne 0 -or $parents.Count -ne 1 -or $parents[0] -cne $parent) { throw 'Unexpected test parent.' }
           $tree = git rev-parse ($parent + '^{tree}')
-          if ($LASTEXITCODE -ne 0 -or $tree -cne '54c86a066dc05871a843aa6456af6ce573bfe915') { throw 'Unexpected parent tree.' }
+          if ($LASTEXITCODE -ne 0 -or $tree -cne 'be30b3b2583593e8db42562c7e80edf38d1d1bf8') { throw 'Unexpected parent tree.' }
           $diff = @(git -c core.quotepath=false diff --name-status --no-renames $parent HEAD)
           if ($LASTEXITCODE -ne 0) { throw 'Unable to require the exact test-only delta.' }
           $expected = @(
@@ -64,8 +64,8 @@ jobs:
           )
           if ($diff.Count -ne $expected.Count -or (Compare-Object $diff $expected -CaseSensitive)) { throw 'Unexpected non-test change.' }
           $pins = @{
-            'tests/windows_opt_in_denoise.py' = '894a0bc55b59341b1f4118875029f0df1b8b6e56'
-            'tests/windows_opt_in_denoise_receipt.py' = '23ad8cf2fdbe79602ff0e4091aea00d130ce6910'
+            'tests/windows_opt_in_denoise.py' = '8b6fa10ea059954cb8b141763e3924014bdacf64'
+            'tests/windows_opt_in_denoise_receipt.py' = 'bb36efc1a5e8b9e0ab1002767755bac8387cda8b'
             'tests/windows_no_cache_speed_pilot.py' = 'd422866f87a0bba1ea8b43e5bbac954c3896148c'
             'scripts/build-desktop.py' = 'c608df10b65d2af209c22d52401a9a7d8db1c8f9'
             'desktop/engine.py' = 'ac754226a1c46b168a05b88ca738cafaa97be398'
@@ -116,7 +116,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: windows-owned-opt-in-denoise-pair-diagnostic-${{ github.run_id }}
+          name: windows-owned-opt-in-denoise-publish-identity-${{ github.run_id }}
           path: owned-denoise-evidence/windows-denoise-receipt.json
           if-no-files-found: warn
           retention-days: 3

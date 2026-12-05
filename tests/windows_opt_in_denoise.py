@@ -6,8 +6,10 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import importlib.util
 import itertools
 import json
+import os
 from pathlib import Path
 import re
+import stat
 import statistics
 import subprocess
 import sys
@@ -29,6 +31,9 @@ CASES = tuple(
     )
 )
 MASK = ("format_id", "protocol", "width", "height", "vcodec", "acodec")
+
+
+PUBLISH_COUNT_CAP = 8
 
 
 PAIR_GATE_CODES = {
@@ -356,11 +361,114 @@ def app_type(engine, packaged_ffmpeg):
     return App
 
 
+def plain_stat(path, kind):
+    # lstat does not follow name-surrogate points; check *all* Windows
+    # reparse attributes before it can traverse another type.
+    if os.name == "nt":
+        import ctypes
+        from ctypes import wintypes
+        attributes = ctypes.WinDLL("kernel32", use_last_error=True).GetFileAttributesW
+        attributes.argtypes = (wintypes.LPCWSTR,)
+        attributes.restype = wintypes.DWORD
+        value = attributes(str(path))
+        if value == 0xFFFFFFFF:
+            raise ctypes.WinError(ctypes.get_last_error())
+        if value & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+            return None
+    info = path.lstat()
+    return info if kind(info.st_mode) and not getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT else None
+
+
+def identity(first, second):
+    return first is not None and second is not None and first.st_ino != 0 and os.path.samestat(first, second)
+
+
+def stop_publish(reason, count=None, stage="not_checked"):
+    error = RuntimeError("publish/staging count")
+    error.frozen_gate_code = PAIR_GATE_CODES["publish/staging count"]
+    error.frozen_publish_shape = {"reason": reason, "output_entry_count_capped": count, "same_job_named_stage": stage}
+    raise error
+
+
+def publication_root(output):
+    try:
+        original = plain_stat(output, stat.S_ISDIR)
+        canonical = output.resolve(strict=True) if original is not None else None
+        resolved = plain_stat(canonical, stat.S_ISDIR) if canonical is not None else None
+    except (OSError, ValueError, RuntimeError):
+        stop_publish("root_unavailable")
+    if not identity(original, resolved):
+        stop_publish("root_not_original")
+    return canonical, original
+
+
+def stage_shape(root, names, job):
+    if type(job) is not str or not re.fullmatch(r"[0-9a-f]{32}", job):
+        return "not_checked"
+    name = ".myvideoapp-" + job + ".tmp"
+    if name not in names:
+        return "not_seen_with_cap" if len(names) == PUBLISH_COUNT_CAP else "absent"
+    stage = root / name
+    try:
+        if plain_stat(stage, stat.S_ISDIR) is None:
+            return "not_plain_dir"
+        with os.scandir(stage) as entries:
+            return "nonempty" if next(entries, None) is not None else "empty"
+    except OSError:
+        return "unavailable"
+
+
+def verified_publication(output, root, original, result):
+    try:
+        current, alias = (plain_stat(p, stat.S_ISDIR) for p in (root, output))
+    except OSError:
+        stop_publish("root_unavailable")
+    if not (identity(original, current) and identity(original, alias)):
+        stop_publish("root_not_original")
+    try:
+        with os.scandir(root) as entries:
+            names = tuple(entry.name for entry in itertools.islice(entries, PUBLISH_COUNT_CAP))
+    except OSError:
+        stop_publish("root_list_unavailable")
+    stage = stage_shape(root, names, result.job_id)
+
+    def stop(reason):
+        stop_publish(reason, len(names), stage)
+
+    path = Path(result.filepath)
+    # Only the engine's canonical parent or our original runner-created spelling
+    # is allowed. The leaf is not normalized; no alternate names/streams qualify.
+    if not path.is_absolute() or path.parent not in (root, output) or path.suffix != ".mp4":
+        stop("return_outside")
+    try:
+        parent = plain_stat(path.parent, stat.S_ISDIR)
+        if not identity(original, parent):
+            stop("return_outside")
+        returned = plain_stat(path, stat.S_ISREG)
+    except OSError:
+        stop("return_unavailable")
+    if returned is None:
+        stop("return_not_ordinary")
+    if len(names) != 1:
+        stop("entry_count")
+    if names[0] != path.name:
+        stop("entry_name")
+    entry = root / names[0]
+    try:
+        observed = plain_stat(entry, stat.S_ISREG)
+    except OSError:
+        stop("entry_unavailable")
+    if not identity(returned, observed):
+        stop("entry_not_same_ordinary_file")
+    return entry
+
+
 def arm(App, engine, root, temp, server, source, label, enabled, target="720", cancelling=False):
     where = temp / label
     where.mkdir()
     output = where / "saved"
     output.mkdir()
+    snapshot = publication_root(output) if not cancelling else None
     app = App(root, where / "state")
     app.mode, app.cancel_test = enabled, cancelling
     request_path = f"/{label}/owned.mp4"
@@ -398,8 +506,7 @@ def arm(App, engine, root, temp, server, source, label, enabled, target="720", c
     if cancelling:
         require(v is None, "cancel unexpectedly published")
         return {"running_child_reaped": True, "no_residue": True, "source_and_selection_sha": digest(app.select)}
-    path = Path(v.filepath)
-    require(path.is_file() and list(output.iterdir()) == [path], "publish/staging count")
+    path = verified_publication(output, *snapshot, v)
     return path, app.process_ns, app.select
 
 
@@ -536,6 +643,8 @@ def controller(args):
             gate = getattr(exc, "frozen_gate_code", None) if type(exc) is RuntimeError else None
             report["pair_stop"] = {"pair_ordinal": ordinal, "operation": operation,
                                    "gate": gate if type(gate) is str and gate in PAIR_STEP_GATE[operation] else "unclassified"}
+            if report["pair_stop"]["gate"] == "publish_staging_count":
+                report["pair_stop"]["publish_shape"] = exc.frozen_publish_shape
         raise SystemExit(f"Stopped at {report['phase']} ({report['failure_type']})") from None
     finally:
         flush()
