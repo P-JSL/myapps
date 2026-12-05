@@ -1,0 +1,101 @@
+name: Windows owned HLS matched cleanup and quality gate
+on:
+  push:
+    branches: [codex/windows-owned-hls-matched-cancel]
+    paths:
+      - .github/workflows/verify-windows-owned-hls-matched-cancel.yml
+      - 'tests/windows_owned_hls_2gb/**'
+permissions:
+  contents: read
+concurrency:
+  group: windows-owned-hls-matched-cancel
+  cancel-in-progress: false
+jobs:
+  matched-active-cancel:
+    if: github.repository == 'P-JSL/myapps' && github.ref == 'refs/heads/codex/windows-owned-hls-matched-cancel'
+    runs-on: windows-2025
+    timeout-minutes: 54
+    env:
+      PYTHONUTF8: '1'
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Preserve exact source bytes
+        run: |
+          git config --global core.autocrlf false
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+          sparse-checkout: tests/windows_owned_hls_2gb
+      - name: Require the single independent test-only child of the shipped active control
+        run: |
+          $base = '95e3cf9309b8d0eb642668a91f98c38563c2a60f'
+          $head = git rev-parse HEAD
+          if ($LASTEXITCODE -ne 0 -or $head -ne $env:GITHUB_SHA) { throw 'Unexpected checkout.' }
+          $parents = @((git show -s --format='%P' HEAD) -split ' ')
+          if ($LASTEXITCODE -ne 0 -or $parents.Length -ne 1 -or $parents[0] -ne $base) { throw 'Wrong source lineage.' }
+          $actual = @(git -c core.quotepath=false diff --name-status --no-renames $base HEAD)
+          if ($LASTEXITCODE -ne 0) { throw 'Exact changed-member list unavailable.' }
+          $paths = @(
+            '.github/workflows/verify-windows-owned-hls-matched-cancel.yml',
+            'tests/windows_owned_hls_2gb/MATCHED-CANCEL-REVIEW.md',
+            'tests/windows_owned_hls_2gb/matched_cancel_gui.py',
+            'tests/windows_owned_hls_2gb/matched_cancel_policy.py',
+            'tests/windows_owned_hls_2gb/matched_cancel_provenance.py',
+            'tests/windows_owned_hls_2gb/matched_owned_cancel.py',
+            'tests/windows_owned_hls_2gb/test_matched_owned_cancel.py'
+          )
+          $expected = @($paths | ForEach-Object { "A" + [char]9 + $_ })
+          if ($actual.Length -ne $expected.Length -or (Compare-Object $actual $expected)) {
+            throw 'Only seven additions are allowed on this test-only branch.'
+          }
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: a904219a89ec9a47769f01d957173fde9d6e08d8
+          path: owned-a904-source
+          fetch-depth: 1
+          persist-credentials: false
+          sparse-checkout: desktop
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - name: Materialize and verify private test trees from pinned public inputs without running either arm
+        timeout-minutes: 10
+        run: |
+          $stage = Join-Path $env:RUNNER_TEMP "myapps-matched-cancel-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
+          $output = Join-Path $env:GITHUB_WORKSPACE 'owned-matched-evidence'
+          if ((Test-Path -LiteralPath $stage) -or (Test-Path -LiteralPath $output)) { throw 'Expected fresh paths.' }
+          New-Item -ItemType Directory $stage,$output -ErrorAction Stop | Out-Null
+          $report = Join-Path $output 'matched-cancel.json'
+          Add-Content -LiteralPath $env:GITHUB_ENV -Value "MATCHED_CANCEL_STAGE=$stage" -Encoding utf8
+          Add-Content -LiteralPath $env:GITHUB_ENV -Value "MATCHED_CANCEL_REPORT=$report" -Encoding utf8
+          $source = Join-Path $env:GITHUB_WORKSPACE 'owned-a904-source'
+          $rev = git -C $source rev-parse HEAD
+          if ($LASTEXITCODE -ne 0 -or $rev -ne 'a904219a89ec9a47769f01d957173fde9d6e08d8') {
+            '{"schema":"native-owned-matched-cancel-v1","status":"blocked","phase":"source_a904","noUserMedia":true}' | Set-Content -LiteralPath $report -Encoding utf8
+            exit 1
+          }
+          python -I -B tests/windows_owned_hls_2gb/matched_owned_cancel.py stage --stage $stage --source-a904 $source
+          if ($LASTEXITCODE -ne 0) {
+            '{"schema":"native-owned-matched-cancel-v1","status":"blocked","phase":"private_pinned_trees","noUserMedia":true}' | Set-Content -LiteralPath $report -Encoding utf8
+            exit 1
+          }
+      - name: One allocation, matched actual Cancel and original full saves
+        timeout-minutes: 40
+        run: |
+          $stage = $env:MATCHED_CANCEL_STAGE
+          $controller = Join-Path $stage 'packages/official-desktop/runtime/python/python.exe'
+          & $controller -I -B tests/windows_owned_hls_2gb/matched_owned_cancel.py control --stage $stage --report $env:MATCHED_CANCEL_REPORT
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Keep only redacted matched evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: owned-windows-matched-cancel-${{ github.run_id }}
+          path: owned-matched-evidence/matched-cancel.json
+          if-no-files-found: warn
+          retention-days: 3
+
