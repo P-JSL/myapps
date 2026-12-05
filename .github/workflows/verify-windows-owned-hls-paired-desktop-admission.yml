@@ -1,7 +1,7 @@
 name: Myapps Windows owned HLS desktop 0ms timing diagnostic
 on:
   push:
-    branches: [codex/windows-owned-hls-desktop-0ms-telemetry]
+    branches: [codex/windows-owned-hls-desktop-0ms-telemetry-schema-pin]
     paths:
       - .github/workflows/verify-windows-owned-hls-paired-desktop-admission.yml
       - 'tests/windows_owned_hls_2gb/paired_desktop_admission/**'
@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   one-native-desktop-qualifier:
-    if: github.repository == 'P-JSL/myapps' && github.ref == 'refs/heads/codex/windows-owned-hls-desktop-0ms-telemetry' && github.event_name == 'push' && github.event.created == true && github.event.repository.private == false && github.run_attempt == 1
+    if: github.repository == 'P-JSL/myapps' && github.ref == 'refs/heads/codex/windows-owned-hls-desktop-0ms-telemetry-schema-pin' && github.event_name == 'push' && github.event.created == true && github.event.repository.private == false && github.run_attempt == 1
     runs-on: windows-2025
     timeout-minutes: 70
     env:
@@ -32,18 +32,18 @@ jobs:
           fetch-depth: 2
           persist-credentials: false
           sparse-checkout: tests/windows_owned_hls_2gb
-      - name: Allow only exact single-pair telemetry sources over the completed qualifier
+      - name: Allow only exact admission-lock schema repair over the failed telemetry commit
         run: |
-          $base = '0e120d669f141f7ca04486c8008798a9c93cc69b'
+          $base = 'aaee168168870a2848fb635508d17aa0881e68fc'
           $head = git rev-parse HEAD
           if ($LASTEXITCODE -ne 0 -or $head -ne $env:GITHUB_SHA) { throw 'Unexpected checkout SHA.' }
           $parents = @((git show -s --format='%P' HEAD) -split ' ')
           if ($LASTEXITCODE -ne 0 -or $parents.Length -ne 1 -or $parents[0] -ne $base) {
-            throw 'Expected exactly one parent: the completed desktop qualifier.'
+            throw 'Expected exactly one parent: the failed desktop telemetry commit.'
           }
           $baseTree = git rev-parse "${base}^{tree}"
-          if ($LASTEXITCODE -ne 0 -or $baseTree -ne '1ec04bd9635ea6759dec3a3ba21d593e17e9a354') {
-            throw 'Unexpected completed qualifier tree.'
+          if ($LASTEXITCODE -ne 0 -or $baseTree -ne '883bbefd9c944f623c5ccf66571c2a939debc5df') {
+            throw 'Unexpected failed desktop telemetry tree.'
           }
           $actual = @(git -c core.quotepath=false diff --name-status --no-renames $base HEAD)
           if ($LASTEXITCODE -ne 0) { throw 'Expected exact telemetry test diff.' }
@@ -52,14 +52,13 @@ jobs:
           $telemetry = "$dir/paired_desktop_0ms_telemetry.py"
           $expected = @(
             ("M" + [char]9 + '.github/workflows/verify-windows-owned-hls-paired-desktop-admission.yml'),
-            ("M" + [char]9 + $bridge),
-            ("A" + [char]9 + $telemetry)
+            ("M" + [char]9 + $bridge)
           )
           if ($actual.Length -ne $expected.Length -or (Compare-Object $actual $expected)) {
-            throw 'Only the two test modifications and one telemetry addition are permitted.'
+            throw 'Only the workflow remap and exact bridge schema repair are permitted.'
           }
           $bridgeBlob = git hash-object --no-filters $bridge
-          if ($LASTEXITCODE -ne 0 -or $bridgeBlob -ne '773069f101fd5344da17b1df60ec3da379149ab7') {
+          if ($LASTEXITCODE -ne 0 -or $bridgeBlob -ne 'f115e723174516a63f3dd1ef6064b707f8c93302') {
             throw 'Unexpected telemetry bridge bytes.'
           }
           $telemetryBlob = git hash-object --no-filters $telemetry
