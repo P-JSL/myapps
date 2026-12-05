@@ -1,0 +1,126 @@
+name: Check owned Windows T development candidate
+
+on:
+  push:
+    branches: [codex/windows-owned-t-native-development]
+    paths:
+      - .github/workflows/verify-windows-owned-t-native-dev.yml
+      - tests/windows_owned_t_native_dev_matrix.json
+      - tests/windows_owned_t_native_dev.py
+      - tests/windows_owned_t_native_dev_receipt.py
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-owned-t-native-development
+  cancel-in-progress: false
+
+jobs:
+  windows-owned-t-native-dev:
+    if: github.repository == 'P-JSL/myapps' && github.ref == 'refs/heads/codex/windows-owned-t-native-development' && github.event_name == 'push' && github.event.created == true && github.event.repository.private == false && github.run_attempt == 1
+    runs-on: windows-2025
+    timeout-minutes: 45
+    env:
+      PYTHONUTF8: '1'
+      NO_PROXY: '127.0.0.1,localhost'
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Preserve exact source bytes
+        run: |
+          git config --global core.autocrlf false
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 2
+          sparse-checkout: |
+            desktop
+            scripts
+            tests
+            licenses
+
+      - name: Require exact native allocation, frozen parent and four additions
+        run: |
+          if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or $env:RUNNER_OS -ne 'Windows' -or $env:RUNNER_ARCH -ne 'X64' -or $env:GITHUB_WORKFLOW_SHA -cne $env:GITHUB_SHA) { throw 'Unexpected Windows development allocation.' }
+          python -I -B -c "import os,struct,sys; assert sys.platform=='win32' and struct.calcsize('P')==8 and os.cpu_count()==4"
+          if ($LASTEXITCODE -ne 0) { throw 'Windows x64 four logical CPUs required.' }
+          $parent = 'cc711d689f3cf111c3d1363402510909c4cd035f'
+          $head = git rev-parse HEAD
+          if ($LASTEXITCODE -ne 0 -or $head -cne $env:GITHUB_SHA) { throw 'Wrong exact checkout.' }
+          $parents = @((git show -s --format='%P' HEAD) -split ' ')
+          if ($LASTEXITCODE -ne 0 -or $parents.Count -ne 1 -or $parents[0] -cne $parent) { throw 'Wrong exact parent.' }
+          $tree = git rev-parse ($parent + '^{tree}')
+          if ($LASTEXITCODE -ne 0 -or $tree -cne '840713eb1b6b7d88772486b3efdf36e099be9799') { throw 'Wrong parent tree.' }
+          $diff = @(git -c core.quotepath=false diff --name-status --no-renames $parent HEAD)
+          if ($LASTEXITCODE -ne 0) { throw 'Unable to inspect test-only additions.' }
+          $expected = @(
+            ('A' + [char]9 + '.github/workflows/verify-windows-owned-t-native-dev.yml'),
+            ('A' + [char]9 + 'tests/windows_owned_t_native_dev_matrix.json'),
+            ('A' + [char]9 + 'tests/windows_owned_t_native_dev.py'),
+            ('A' + [char]9 + 'tests/windows_owned_t_native_dev_receipt.py')
+          )
+          if ($diff.Count -ne $expected.Count -or (Compare-Object $diff $expected -CaseSensitive)) { throw 'Unexpected test-only additions.' }
+          $pins = @{
+            'tests/windows_owned_t_native_dev.py' = '4e04d0557a95f9d0558fc11a0358ce9c79a33022'
+            'tests/windows_owned_t_native_dev_receipt.py' = '867ce6acb66e084d06d3a88b90e4a1b295288e89'
+            'tests/windows_owned_t_native_dev_matrix.json' = '654beeb353ad3c6df0cae9bdc4f7b037dd5141cf'
+            'tests/windows_opt_in_denoise.py' = '8b6fa10ea059954cb8b141763e3924014bdacf64'
+            'tests/windows_opt_in_denoise_receipt.py' = 'bb36efc1a5e8b9e0ab1002767755bac8387cda8b'
+            'tests/windows_no_cache_speed_pilot.py' = 'd422866f87a0bba1ea8b43e5bbac954c3896148c'
+            'scripts/build-desktop.py' = 'c608df10b65d2af209c22d52401a9a7d8db1c8f9'
+            'desktop/engine.py' = 'ac754226a1c46b168a05b88ca738cafaa97be398'
+          }
+          foreach ($path in $pins.Keys) {
+            $sha = git hash-object --no-filters -- $path
+            if ($LASTEXITCODE -ne 0 -or $sha -cne $pins[$path]) { throw 'Unexpected source bytes.' }
+          }
+          $lock = (Get-FileHash desktop/dependencies-lock.json -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($lock -cne '759ce4816ea2ab2efeedf7a8702da709772c21e87213531f9c91ddc55ce8be43') { throw 'Unexpected locked inputs.' }
+          $staging = Join-Path $env:RUNNER_TEMP ("owned-t-development-" + $env:GITHUB_RUN_ID)
+          if (Test-Path -LiteralPath $staging) { throw 'Reused test staging.' }
+          New-Item -ItemType Directory -Path $staging | Out-Null
+          ('OWNED_T_DEV_ROOT=' + $staging) | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
+      - name: Build the unchanged package from pinned public lock inputs
+        timeout-minutes: 9
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $false
+          foreach ($name in ('GH_TOKEN','GITHUB_TOKEN','GITHUB_PAT','ACTIONS_RUNTIME_TOKEN','SSL_CERT_FILE','REQUESTS_CA_BUNDLE','HTTPS_PROXY','HTTP_PROXY','ALL_PROXY')) { Remove-Item "Env:$name" -ErrorAction SilentlyContinue }
+          $work = $env:OWNED_T_DEV_ROOT
+          $bundle = Join-Path $work 'exact.zip'
+          python -I -B scripts/build-desktop.py --cache (Join-Path $work 'inputs') --output $bundle *> $null
+          if ($LASTEXITCODE -ne 0) { throw 'Pinned package setup failed.' }
+          Expand-Archive -LiteralPath $bundle -DestinationPath $work
+
+      - name: Run owned native pairs, cancellation and separate non-timed observations
+        timeout-minutes: 29
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $false
+          foreach ($name in ('GH_TOKEN','GITHUB_TOKEN','GITHUB_PAT','ACTIONS_RUNTIME_TOKEN','HTTPS_PROXY','HTTP_PROXY','ALL_PROXY')) { Remove-Item "Env:$name" -ErrorAction SilentlyContinue }
+          $work = $env:OWNED_T_DEV_ROOT
+          $app = Join-Path $work 'MyVideoApp'
+          $python = Join-Path $app 'runtime/python/python.exe'
+          $raw = Join-Path $work 'private-raw.json'
+          $out = Join-Path $env:GITHUB_WORKSPACE 'owned-t-dev-evidence'
+          if (Test-Path -LiteralPath $out) { throw 'Reused evidence directory.' }
+          New-Item -ItemType Directory -Path $out | Out-Null
+          & $python -I -B tests/windows_owned_t_native_dev.py --app-root $app --report $raw *> $null
+          $native = $LASTEXITCODE
+          & $python -I -B tests/windows_owned_t_native_dev_receipt.py --raw $raw --export (Join-Path $out 'windows-t-development.json') --native-rc $native
+          if ($LASTEXITCODE -ne 0 -or $native -ne 0) { throw 'Native development comparison not measured; see bounded receipt if available.' }
+
+      - name: Retain the bounded metrics receipt only
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: windows-owned-t-native-development-${{ github.run_id }}
+          path: owned-t-dev-evidence/windows-t-development.json
+          if-no-files-found: warn
+          retention-days: 3

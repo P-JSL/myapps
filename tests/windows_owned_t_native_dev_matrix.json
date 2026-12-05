@@ -1,0 +1,225 @@
+{
+  "schema": "myapps-visual-T-native-development-matrix-v1",
+  "scope": "Private preregistration only. Not materialized, staged, executed, published, product or release proof.",
+  "repository": "P-JSL/myapps",
+  "validationHead": "cc711d689f3cf111c3d1363402510909c4cd035f",
+  "priorRegistry": {
+    "run": 47573073364,
+    "job": 145840117503,
+    "attempt": 1,
+    "artifactId": 15954898043,
+    "archiveSha256": "4393f04749892199942ddafa3cffe08935b6c80e9a4a747d2f95b4c62a45e6c3",
+    "member": "windows-denoise-receipt.json",
+    "scope": "All eight runtime SHA fields + member count must match the independently verified measured receipt. No observed encoder field in prior receipt.",
+    "requiredRealBundleMembers": 3240,
+    "sourceLockSha256": "759ce4816ea2ab2efeedf7a8702da709772c21e87213531f9c91ddc55ce8be43",
+    "nativeFfmpegVersion": "9.0.2-36-g6882969ce9",
+    "runtimeIdentity": {
+      "engine_sha256": "31a9b6b6cf2e243710b87925f591b045ca761ce8ea72545eb65d71c5d0426379",
+      "concurrency_sha256": "06ac39055c618f06ad2dae408f27d2acff2d025a5aea14818411a44954fbac0c",
+      "storage_sha256": "33f1107d8350df86bccfd37e2f58b55c36431a901eafbb7c2532f12e7cdaf0cc",
+      "runtime_sha256": "89d7c45ea5d4f7f08cc52c63ddf9284e43592be214e338938af5a9f77202f5d9",
+      "inputs_sha256": "0d1368279d18edda8c34e6a6c3ba349ea0e3d1634606cf20ec1942a696430d03",
+      "python_sha256": "7c2fc2b303a4ee3cc14cc17b47bc6e8bca98c78792edd123b846a560da44b203",
+      "ffmpeg_sha256": "84487c9a4cce09bf212bee557463dd9b6d03746f282f49c34998c06fe84b1ac1",
+      "ffprobe_sha256": "a463dbb10fd58d7278d7972a7d6dc98e5b2409decb9c31fcbd47b10048264c38",
+      "runtime_member_count": 3240
+    },
+    "codecAttestation": {
+      "engineProbeRegex": "(?m)^\\s*V\\S*\\s+libopenh264\\b",
+      "ifSelected": "libopenh264:5M for these 720-short-edge outputs; final ffprobe codec_name=h264",
+      "otherwise": "native MPEG-4 qscale 2 only if exact previous FFmpeg’s capability listing and probe demonstrate fallback; final ffprobe codec_name=mpeg4; never replace locked package",
+      "previousCodecObserved": false,
+      "capabilityMismatchStatus": "not_evaluated"
+    }
+  },
+  "invariantProduct": {
+    "branchChanges": "None; design only",
+    "treatPreviousFixturesAsHeldOut": true,
+    "treatEightLinuxFixturesAsCalibrationOnly": true,
+    "stillRequiresSeparateIndependentVisualAcceptance": true,
+    "winRunner": "windows-2025",
+    "arch": "x64",
+    "logicalCpus": 4,
+    "A": "scale=W:H:flags=lanczos,setsar=1",
+    "T": "atadenoise=0a=0.030:0b=0.060:s=5:p=1,scale=W:H:flags=lanczos,setsar=1",
+    "keepOriginalEngineDownload": true,
+    "defaultOffUnchanged": true,
+    "cancelActualWindowsChild": true,
+    "productAudioCopyUnchanged": true
+  },
+  "recipes": {
+    "fps": 24,
+    "frames": 72,
+    "inputSampling": "Progressive yuv420p / BT.709 limited range / SAR 1; known exact range on truth and degradation. Geometry width and height divisible by 4.",
+    "truth": "New analytic raster / integer pixel formulas documented in DESIGN.ko.md; FFV1 level 3 and exact 48kHz AAC audio/motion marker defined once.",
+    "dynamics": "Closed motion enum with exact integer per-frame shift and alternate scene after cut at n=36; see DESIGN.ko.md.",
+    "degrade": "Area downscale to half geometry; deterministic time-varying uniform noise on each noisy fixture only with strengths [9,4,4], one distinct fixed seed per plane derived from listed seed; exact pinned FFmpeg t+u. MPEG-4 Part 2 source qscale fixed in each row; no adaptive level, encoder/timed product path unchanged.",
+    "seedRange": [
+      910201,
+      911047
+    ],
+    "separateSanityFixtures": [
+      "G01: new seed 911329, G01 geometry 1280x720 truth, 640x360 low with SAR 4:3 for bypass equality",
+      "G02: new seed 911587, G02 geometry 1280x720 truth, 640x360 low with SAR 1:1, T child observed and canceled (not scored)"
+    ]
+  },
+  "order": "One same-allocation AB/BA alternating by ordinal; render both arms from the same entire fresh source. No early stopping/direct retry to satisfy metrics.",
+  "fixtures": [
+    [
+      "K01",
+      "noise",
+      "canal",
+      "still",
+      1280,
+      720,
+      910201,
+      3,
+      "AB"
+    ],
+    [
+      "K02",
+      "noise",
+      "ticks",
+      "diagonal",
+      1280,
+      720,
+      910271,
+      3,
+      "BA"
+    ],
+    [
+      "K03",
+      "noise",
+      "roof",
+      "hard_cut",
+      1280,
+      720,
+      910339,
+      3,
+      "AB"
+    ],
+    [
+      "K04",
+      "noise",
+      "tesserae",
+      "bounce",
+      720,
+      1280,
+      910393,
+      3,
+      "BA"
+    ],
+    [
+      "K05",
+      "noise-compression",
+      "roof",
+      "diagonal",
+      1280,
+      720,
+      910451,
+      11,
+      "AB"
+    ],
+    [
+      "K06",
+      "noise-compression",
+      "canal",
+      "hard_cut",
+      720,
+      1280,
+      910513,
+      11,
+      "BA"
+    ],
+    [
+      "K07",
+      "noise-compression",
+      "ticks",
+      "bounce",
+      1280,
+      720,
+      910577,
+      11,
+      "AB"
+    ],
+    [
+      "K08",
+      "noise-compression",
+      "tesserae",
+      "still",
+      1280,
+      720,
+      910621,
+      11,
+      "BA"
+    ],
+    [
+      "K09",
+      "control-clean",
+      "tesserae",
+      "diagonal",
+      1280,
+      720,
+      910777,
+      3,
+      "AB"
+    ],
+    [
+      "K10",
+      "control-clean",
+      "canal",
+      "bounce",
+      720,
+      1280,
+      910823,
+      3,
+      "BA"
+    ],
+    [
+      "K11",
+      "control-compression",
+      "ticks",
+      "hard_cut",
+      1280,
+      720,
+      910927,
+      11,
+      "AB"
+    ],
+    [
+      "K12",
+      "control-compression",
+      "roof",
+      "still",
+      1280,
+      720,
+      911047,
+      11,
+      "BA"
+    ]
+  ],
+  "columns": [
+    "tag",
+    "regime",
+    "motif",
+    "motion",
+    "width",
+    "height",
+    "generatedNoiseSeedAndContentSeed",
+    "mpeg4SourceQscale",
+    "order"
+  ],
+  "evidence": {
+    "preregisteredArmCount": 24,
+    "preQualifiedRows": 0,
+    "budget": "No heavy new external deps, no raw media bytes outside runner, no network except own loopback in native arm; no upload of source/audio/full logs.",
+    "hashes": "Materialize later in verified pinned native app; require ordered distinct input and truth SHA ledger fixed before A/T results. No source byte hashes claimed now."
+  },
+  "conditions": {
+    "onMissingNativePrerequisite": "not_evaluated",
+    "onSaneIncompleteProof": "not_measured",
+    "onMeasuredCompositeMiss": "screen_rejected",
+    "onMeasuredAllRequired": "dev_continue_only"
+  }
+}
