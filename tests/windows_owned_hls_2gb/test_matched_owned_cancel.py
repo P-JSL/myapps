@@ -1,6 +1,9 @@
 """Data-only exact source verification, local owned cleanup, and fail-closed policy."""
 import ast
 import copy
+from contextlib import closing
+from email.message import Message
+from http.client import HTTPConnection
 import hashlib
 import json
 import os
@@ -185,6 +188,139 @@ class ExactOwnedCleanup(unittest.TestCase):
         proof=pv.verify_delta(a,b)
         self.assertEqual("desktop/engine.py",proof["onlyChangedMember"])
         self.assertEqual(3240,proof["both"]["B"]["runtimeCount"])
+
+
+class RejectDiagnostics(unittest.TestCase):
+    """Actual loopback is used for admission; controlled IO faults exercise reason attribution."""
+
+    def get(self, origin, path, headers=None):
+        c = HTTPConnection("127.0.0.1", origin.server.server_port, timeout=3)
+        c.request("GET", path, headers=headers or {})
+        return c, c.getresponse()
+
+    def request_reject(self, origin, *, path=None, headers=None):
+        c, response = self.get(origin, path or ("/hls/" + origin.nonce + "/index.m3u8"), headers)
+        with closing(c), response:
+            self.assertEqual(400, response.status)
+            response.read()
+
+    def guard_report(self, origin):
+        with self.assertRaisesRegex(w.Blocked, "origin_rejection"):
+            origin.poll()
+        return origin.rejection_diagnostics()
+
+    def test_real_requests_keep_strict_route_host_and_header_rejection(self):
+        generic = b"#EXTM3U\n#EXT-X-ENDLIST\n"
+        for why, route, headers, kinds in (
+            ("wrong_nonce_or_route", lambda x: "/hls/"+"0"*32+"/index.m3u8", None, []),
+            ("unknown_object", lambda x: "/hls/"+x.nonce+"/x", None, []),
+            ("unexpected_host", None, {"Host": "bad-origin.invalid"}, []),
+            ("prohibited_request_header", None,
+             {"Range": "bytes=10-20", "Cookie": "never-emit-this-cookie-value"}, ["cookie","range"]),
+        ):
+            with self.subTest(why=why), w.PacedOrigin(generic,{}) as origin:
+                self.request_reject(origin, path=route(origin) if route else None, headers=headers)
+                out=self.guard_report(origin)
+                self.assertEqual({"reasonCounts": {why: 1}, "capturedAt": "first_origin_guard"},
+                                 {k:out[k] for k in ("reasonCounts","capturedAt")})
+                row=out["samples"][0]
+                self.assertEqual(kinds,row["prohibitedHeaderKinds"])
+                encoded=json.dumps(out)
+                for value in (origin.nonce,origin.host,"never-emit-this","bad-origin.invalid","bytes=10-20"):
+                    self.assertNotIn(value,encoded)
+
+    def test_capacity_rejection_keeps_same_eight_slot_cap(self):
+        with w.PacedOrigin(b"#EXTM3U\n#EXT-X-ENDLIST\n",{}) as origin:
+            held=[origin.slots.acquire(blocking=False) for _ in range(8)]
+            self.assertTrue(all(held))
+            try:
+                self.request_reject(origin)
+                out=self.guard_report(origin)
+                self.assertEqual({"concurrent_handler_limit":1},out["reasonCounts"])
+                self.assertEqual(8,out["concurrentHandlerCap"])
+                self.assertEqual(0,out["acceptedRequestCount"])
+            finally:
+                for grabbed in held:
+                    if grabbed:
+                        origin.slots.release()
+
+    def test_media_request_limit_remains_a_distinct_reject(self):
+        def noop(*a,**k):
+            return None
+        with w.PacedOrigin(b"#EXTM3U\n#EXT-X-ENDLIST\n",{"s000000.ts":(None,100,None,None)}) as origin:
+            origin.total_starts=400
+            header=Message()
+            header["Host"]=origin.host
+            stub=SimpleNamespace(path=f"/hls/{origin.nonce}/s000000.ts",headers=header,
+                                 connection=SimpleNamespace(settimeout=noop))
+            origin.handle(stub,head=False)
+            out=self.guard_report(origin)
+            self.assertEqual({"media_request_limit":1},out["reasonCounts"])
+            self.assertEqual(400,out["mediaRequestBudget"])
+            self.assertEqual(0,out["acceptedHandlersActive"])
+
+    def test_metadata_write_breakage_is_distinct_and_still_fails(self):
+        def noop(*a,**k):
+            return None
+        def reset(*a,**k):
+            raise ConnectionResetError(104,"never-emit-raw-error")
+        for head, fail_at, why in ((True,"headers","head_response_failure"),
+                                   (False,"headers","playlist_headers_failure"),
+                                   (False,"body","playlist_body_failure")):
+            with self.subTest(why=why), w.PacedOrigin(b"#EXTM3U\n#EXT-X-ENDLIST\n",{}) as origin:
+                header=Message()
+                header["Host"]=origin.host
+                stub=SimpleNamespace(path=f"/hls/{origin.nonce}/index.m3u8",headers=header,
+                                     connection=SimpleNamespace(settimeout=noop),send_response=noop,
+                                     send_header=noop,end_headers=reset if fail_at=="headers" else noop,
+                                     wfile=SimpleNamespace(write=reset))
+                origin.handle(stub,head=head)
+                out=self.guard_report(origin)
+                self.assertEqual({why:1},out["reasonCounts"])
+                self.assertEqual("connection_reset",out["samples"][0]["ioKind"])
+                self.assertEqual(104,out["samples"][0]["errorNumber"])
+                self.assertNotIn("never-emit",json.dumps(out))
+
+    def test_first_guard_snapshot_is_not_mutated_by_later_shutdown_activity(self):
+        with w.PacedOrigin(b"#EXTM3U\n#EXT-X-ENDLIST\n",{}) as origin:
+            self.request_reject(origin,headers={"Range":"bytes=1-2"})
+            first=self.guard_report(origin)
+            self.request_reject(origin,path="/outside-approved-route/index.m3u8")
+            self.assertEqual(2,origin.rejects)
+            self.assertEqual(first,origin.rejection_diagnostics())
+            self.assertEqual(1,first["rejectionCount"])
+            self.assertIsNone(first["clickLatchMs"])
+
+    def test_real_live_receipt_locates_retry_relative_to_click_and_ack(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base=Path(tmp)
+            data=bytes(range(256))*(24*w.CHUNK//256)
+            asset=base/"source-input.ts"
+            asset.write_bytes(data)
+            sha=hashlib.sha256(data).hexdigest()
+            digest=hashlib.sha256(data[:w.CHUNK]).hexdigest()
+            playlist=b"#EXTM3U\ns000000.ts\n#EXT-X-ENDLIST\n"
+            with w.PacedOrigin(playlist,{"s000000.ts":(asset,len(data),sha,digest)}) as origin:
+                stem="/hls/"+origin.nonce+"/"
+                c, response=self.get(origin,stem+"index.m3u8")
+                with closing(c), response:
+                    self.assertEqual(playlist,response.read())
+                c, response=self.get(origin,stem+"s000000.ts")
+                with closing(c), response:
+                    received=response.read(w.BODY_MIN)
+                    self.assertEqual(w.BODY_MIN,len(received))
+                    token=origin.reserve(digest)
+                    self.assertIsNotNone(token)
+                    with origin.for_click(token):
+                        # Only the prior real socket witness is native-independent here;
+                        # this acknowledgement is of the diagnostic test double, not a Qt run.
+                        origin.note_cancel_acknowledged()
+                    self.request_reject(origin,path=stem+"s000000.ts",headers={"Range":"bytes=65536-"})
+                    out=self.guard_report(origin)
+                    self.assertEqual({"prohibited_request_header":1},out["reasonCounts"])
+                    self.assertLessEqual(out["clickLatchMs"],out["guiCancelAckMs"])
+                    self.assertLessEqual(out["guiCancelAckMs"],out["samples"][0]["requestMs"])
+                    self.assertLessEqual(out["samples"][0]["requestMs"],out["samples"][0]["rejectMs"])
 
 
 if __name__=="__main__":

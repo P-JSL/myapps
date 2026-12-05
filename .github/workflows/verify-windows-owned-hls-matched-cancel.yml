@@ -1,7 +1,7 @@
 name: Windows owned HLS matched cleanup and quality gate
 on:
   push:
-    branches: [codex/windows-owned-hls-matched-cancel]
+    branches: [codex/windows-owned-hls-matched-cancel-diagnostic]
     paths:
       - .github/workflows/verify-windows-owned-hls-matched-cancel.yml
       - 'tests/windows_owned_hls_2gb/**'
@@ -12,7 +12,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   matched-active-cancel:
-    if: github.repository == 'P-JSL/myapps' && github.ref == 'refs/heads/codex/windows-owned-hls-matched-cancel'
+    if: github.repository == 'P-JSL/myapps' && github.ref == 'refs/heads/codex/windows-owned-hls-matched-cancel-diagnostic'
     runs-on: windows-2025
     timeout-minutes: 54
     env:
@@ -30,9 +30,9 @@ jobs:
           fetch-depth: 2
           persist-credentials: false
           sparse-checkout: tests/windows_owned_hls_2gb
-      - name: Require the single independent test-only child of the shipped active control
+      - name: Require one test-only diagnostic child of the exact failed matched run
         run: |
-          $base = '95e3cf9309b8d0eb642668a91f98c38563c2a60f'
+          $base = 'fa6c3dedd0d2ef687ce9779e882e0983c7cf0625'
           $head = git rev-parse HEAD
           if ($LASTEXITCODE -ne 0 -or $head -ne $env:GITHUB_SHA) { throw 'Unexpected checkout.' }
           $parents = @((git show -s --format='%P' HEAD) -split ' ')
@@ -41,16 +41,14 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Exact changed-member list unavailable.' }
           $paths = @(
             '.github/workflows/verify-windows-owned-hls-matched-cancel.yml',
-            'tests/windows_owned_hls_2gb/MATCHED-CANCEL-REVIEW.md',
+            'tests/windows_owned_hls_2gb/active_cancel_witness.py',
             'tests/windows_owned_hls_2gb/matched_cancel_gui.py',
-            'tests/windows_owned_hls_2gb/matched_cancel_policy.py',
             'tests/windows_owned_hls_2gb/matched_cancel_provenance.py',
-            'tests/windows_owned_hls_2gb/matched_owned_cancel.py',
             'tests/windows_owned_hls_2gb/test_matched_owned_cancel.py'
           )
-          $expected = @($paths | ForEach-Object { "A" + [char]9 + $_ })
+          $expected = @($paths | ForEach-Object { "M" + [char]9 + $_ })
           if ($actual.Length -ne $expected.Length -or (Compare-Object $actual $expected)) {
-            throw 'Only seven additions are allowed on this test-only branch.'
+            throw 'Only five reviewed diagnostic modifications are allowed on this test-only branch.'
           }
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:

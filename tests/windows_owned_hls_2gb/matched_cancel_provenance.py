@@ -40,7 +40,7 @@ BASE_TOOLS = {"bench_owned_hls.py": "0e4f74a4e7758f07a8fea13e82f05bc6f80150b5",
               "pilot.py": "036ca730ed8f325109a4d89bb79f5d8050684951",
               "stage_public_inputs.py": "0deae4433696143f8ae54f85ea86520adb3c0609",
               "owned-seed.mjs": "ffb70a1f45ea74621ec7c3d7a159c12b2deb4f77"}
-CONTROL_TOOLS = {"active_cancel_witness.py": "58d66bf96c9ac59792590f7b4da22fe244b409037aad0653d8e07b4eb6b3c7f1",
+CONTROL_TOOLS = {"active_cancel_witness.py": "484f3fc1c01f2bfeb2a906339a4a3837e0af13e73afa694fec1a7d77a26d53bf",
                  "native_active_cancel_control.py": "126c763abd2e8dff1a9a4a2436696b9112b854de47f175746a34a1e409f603cd",
                  "windows_cancel_native.py": "339caa49abefb64ca3e584eeef7a7eee956a623d859077edf4c905b39fc45dec"}
 OLD = rb"(?:\.part(?:-Frag\d+)?)?(?:\.ytdl)?"

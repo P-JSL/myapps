@@ -102,6 +102,10 @@ class PacedOrigin:
         self.nonce, self.lock = secrets.token_hex(16), Lock()
         self.log = []
         self.rejects = self.manifests = 0
+        self._reject_codes, self._reject_samples = Counter(), []
+        self._diagnostic_started = monotonic()
+        self._cancel_ack_at = None
+        self._first_reject_guard = None
         self.click_at = self.total_starts = self.all_starts = self.all_active = 0
         self.active, self.outcomes = {}, Counter()
         self.slots = BoundedSemaphore(8)
@@ -133,22 +137,86 @@ class PacedOrigin:
         self.server.server_close()
         self.thread.join(.5)
 
+    def _offset_ms(self, timestamp):
+        return round((timestamp - self._diagnostic_started) * 1000, 3)
+
+    def _reject_locked(self, reason, head, route, started, *, header_kinds=(), io_kind=None, error_number=None):
+        # This is additive diagnostic evidence. The same rejection decisions stay fatal.
+        self.rejects += 1
+        self._reject_codes[reason] += 1
+        if len(self._reject_samples) < 12:
+            self._reject_samples.append({
+                "reason": reason,
+                "method": "HEAD" if head else "GET",
+                "objectClass": route,
+                "requestMs": self._offset_ms(started),
+                "rejectMs": self._offset_ms(monotonic()),
+                "acceptedHandlersActive": self.all_active,
+                "mediaHandlersActive": len(self.active),
+                "mediaRequestsAdmitted": self.total_starts,
+                "prohibitedHeaderKinds": list(header_kinds),
+                "ioKind": io_kind,
+                "errorNumber": error_number,
+            })
+
+    def note_cancel_acknowledged(self):
+        # Call only after the GUI Cancel handler acknowledged the actual click.
+        with self.lock:
+            if self._cancel_ack_at is None:
+                self._cancel_ack_at = monotonic()
+
+    def _rejection_snapshot_locked(self, capture):
+        return {
+            "capturedAt": capture,
+            "rejectionCount": self.rejects,
+            "reasonCounts": dict(self._reject_codes),
+            "samples": list(self._reject_samples),
+            "clickLatchMs": self._offset_ms(self.click_at) if self.click_at else None,
+            "guiCancelAckMs": self._offset_ms(self._cancel_ack_at) if self._cancel_ack_at else None,
+            "acceptedRequestCount": self.all_starts,
+            "acceptedHandlersActive": self.all_active,
+            "mediaRequestCount": self.total_starts,
+            "concurrentHandlerCap": 8,
+            "mediaRequestBudget": 400,
+        }
+
+    def rejection_diagnostics(self):
+        with self.lock:
+            if self._first_reject_guard is not None:
+                return self._first_reject_guard
+            return self._rejection_snapshot_locked("failing_arm_snapshot") if self.rejects else None
+
     def handle(self, handler, *, head):
+        started = monotonic()
         prefix = f"/hls/{self.nonce}/"
+        path_matches = handler.path.startswith(prefix)
         name = handler.path.removeprefix(prefix)
+        route = ("playlist" if name == "index.m3u8" else
+                 "asset" if name in self.assets else "unknown")
         handler.connection.settimeout(2.0)
-        if (not handler.path.startswith(prefix) or (name != "index.m3u8" and name not in self.assets)
-                or handler.headers.get_all("Host") != [self.host]
-                or any(key.lower() in COND for key in handler.headers)
-                or not self.slots.acquire(blocking=False)):
+        reason = None
+        header_kinds = ()
+        if not path_matches:
+            reason = "wrong_nonce_or_route"
+        elif route == "unknown":
+            reason = "unknown_object"
+        elif handler.headers.get_all("Host") != [self.host]:
+            reason = "unexpected_host"
+        elif header_kinds := tuple(sorted({key.lower() for key in handler.headers if key.lower() in COND})):
+            reason = "prohibited_request_header"
+        elif not self.slots.acquire(blocking=False):
+            reason = "concurrent_handler_limit"
+        if reason:
             with self.lock:
-                self.rejects += 1
+                self._reject_locked(reason, head, route if path_matches else "unknown", started,
+                                    header_kinds=header_kinds)
             handler.send_error(400)
             return
         with self.lock:
             self.all_starts += 1
             self.all_active += 1
         visit = None
+        metadata_io_step = "head_response" if head else "playlist_headers"
         try:
             if name == "index.m3u8":
                 size, media_type = len(self.playlist), "application/vnd.apple.mpegurl"
@@ -158,7 +226,7 @@ class PacedOrigin:
                 if not head:
                     with self.lock:
                         if self.total_starts >= 400:
-                            self.rejects += 1
+                            self._reject_locked("media_request_limit", head, route, started)
                             return
                         self.total_starts += 1
                         visit = Visit(name, size)
@@ -173,6 +241,7 @@ class PacedOrigin:
             if head:
                 return
             if visit is None:
+                metadata_io_step = "playlist_body"
                 check(handler.wfile.write(self.playlist) == size, "short_manifest_write")
                 with self.lock:
                     self.manifests += 1
@@ -198,13 +267,22 @@ class PacedOrigin:
                     whole.update(chunk)
                     sleep(.040)
             check(visit.sent == size and whole.hexdigest() == _sha, "served_body_changed")
-        except (OSError, Blocked):
+        except (OSError, Blocked) as err:
             if visit is not None:
                 with self.lock:
                     visit.failure = True
             else:
+                io_kind = ("timeout" if isinstance(err, TimeoutError) else
+                           "broken_pipe" if isinstance(err, BrokenPipeError) else
+                           "connection_reset" if isinstance(err, ConnectionResetError) else
+                           "connection_aborted" if isinstance(err, ConnectionAbortedError) else
+                           "bounded_write_failed" if isinstance(err, Blocked) else "other_io_error")
+                number = getattr(err, "winerror", None) or getattr(err, "errno", None)
+                if type(number) is not int or not 0 <= number <= 65535:
+                    number = None
                 with self.lock:
-                    self.rejects += 1
+                    self._reject_locked(metadata_io_step + "_failure", head, route, started,
+                                        io_kind=io_kind, error_number=number)
         finally:
             with self.lock:
                 if visit is not None:
@@ -250,6 +328,8 @@ class PacedOrigin:
 
     def poll(self):
         with self.lock:
+            if self.rejects and self._first_reject_guard is None:
+                self._first_reject_guard = self._rejection_snapshot_locked("first_origin_guard")
             check(not self.rejects, "origin_rejection")
             check(not any(v.failure and v.finished_at < self.click_at for v in self.log),
                   "preclick_origin_failure")

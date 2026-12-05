@@ -25,7 +25,7 @@ def child(args):
     fixture=pv.dir_checked(args.fixture_work)
     receipt_path=arm/"result.json"
     payload={"schema":policy.SCHEMA,"status":"blocked","phase":"package_child","role":role,"variant":variant}
-    original=process_watch=engine_module=activity=lock=None
+    original=process_watch=engine_module=activity=lock=origin=None
     try:
         pv.need(not list(arm.iterdir()),"unfresh_arm_path")
         checkpoint(receipt_path,payload)
@@ -137,6 +137,7 @@ def child(args):
             with origin.for_click(token) as clicked:
                 QTest.mouseClick(button,Qt.MouseButton.LeftButton)
             pv.need(item.cancel.is_set(),"card_did_not_request_cancel")
+            origin.note_cancel_acknowledged()
             payload["witness"]={"sameNonce":True,"ownedMarkerAndDbMatched":True,"visibleNativeCancel":True,
                                 "storedPrefixBytes":w.CHUNK,"prefixSha256":asset_prefix,
                                 "stagedFileBytesAtRead":part_bytes,"remoteBodyBytesAtLatch":token[2],
@@ -191,6 +192,8 @@ def child(args):
         from active_cancel_witness import Blocked
         payload["status"]="blocked"
         payload["failure"]=exc.phase if isinstance(exc,pv.Gate) else exc.code if isinstance(exc,Blocked) else type(exc).__name__
+        if origin is not None and (rejection := origin.rejection_diagnostics()) is not None:
+            payload["originRejectionDiagnostics"] = rejection
         checkpoint(receipt_path,payload)
         return 1
     finally:
