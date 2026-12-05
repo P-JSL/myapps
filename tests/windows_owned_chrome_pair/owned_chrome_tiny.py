@@ -17,7 +17,7 @@ from urllib.error import HTTPError
 from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 
-REF = "refs/heads/codex/windows-owned-chrome-tiny-only"
+REF = "refs/heads/codex/windows-owned-chrome-tiny-proxy-diagnostics"
 REPO = "P-JSL/myapps"
 JOB = "chrome-tiny-only"
 WORKFLOW = ".github/workflows/verify-windows-owned-chrome-tiny.yml"
@@ -31,7 +31,7 @@ RELEASE_TARGETS = {
 }
 HEX = re.compile(r"[0-9a-f]{64}")
 PAIR_SOURCES = {
-    "chrome_pair.py": (20422, "a509f45b648e434c609a80d48825a7895dd58e92478ee4f929de7a65c3c15af2"),
+    "chrome_pair.py": (22403, "c5c1b3996dabb73ce3cb26b6434187c36d0828d9716bcba18a634f0f38d4ae19"),
     "chrome-pair-driver.mjs": (9405, "4dcd5bd8ed2b860ef19d09adc8dda0b8c1271dae74781e9b1b0e0d0746e362fc"),
 }
 EXTENSIONS = {
@@ -69,6 +69,11 @@ DRIVER_STAGES = frozenset({"driver_platform_args", "driver_exact_runtime", "driv
 NATIVE_ERRORS = frozenset({"RuntimeError", "OSError", "FileNotFoundError", "PermissionError", "KeyError",
     "ValueError", "JSONDecodeError", "TimeoutExpired", "UnexpectedFailure"})
 DRIVER_ERRORS = frozenset({"AssertionError", "Error", "TypeError", "TimeoutError", "UnexpectedFailure"})
+PROXY_COUNT_CAP = 255
+PROXY_METHOD_KINDS = ("GET", "HEAD", "CONNECT", "OPTIONS", "POST", "PUT", "DELETE", "unparsedOrUnsupported")
+PROXY_COUNT_KEYS = frozenset({"exactCanaryGets", "otherRequests", "otherBeforeFirstExactCanary",
+                             "originFormCanaryGets", "otherMethodCounts"})
+PROXY_BOUNDARY_PHASES = {"tiny_b_loopback_proxy_boundary": 0, "tiny_a_loopback_proxy_boundary": 1}
 RUNTIME_PINS = {
     "playwright": "1.64.1", "chromium": "156.0.8078.4",
     "chromeExeSha256": "7f08161bbeb2853ffe1780a9ded4985087f52efb9725d7d8207aabdd42f7cfb9",
@@ -230,6 +235,24 @@ def exact_shape(data, fixed):
                                      for k, v in fixed.items())
 
 
+def typed_proxy_counts(x):
+    need(type(x) is dict and set(x) == PROXY_COUNT_KEYS)
+    methods = x["otherMethodCounts"]
+    need(type(methods) is dict and set(methods) == set(PROXY_METHOD_KINDS))
+    def is_count(v):
+        return type(v) is int and 0 <= v <= PROXY_COUNT_CAP
+    need(all(is_count(x[k]) for k in PROXY_COUNT_KEYS - {"otherMethodCounts"})
+         and all(is_count(v) for v in methods.values()))
+    other = x["otherRequests"]
+    before = x["otherBeforeFirstExactCanary"]
+    need(other == min(PROXY_COUNT_CAP, sum(methods.values())) and before <= other
+         and (x["exactCanaryGets"] > 0 or before == other)
+         and x["originFormCanaryGets"] <= methods["GET"]
+         and (x["exactCanaryGets"], other) != (1, 0))
+    return {k: x[k] for k in PROXY_COUNT_KEYS - {"otherMethodCounts"}} | {
+        "otherMethodCounts": {k: methods[k] for k in PROXY_METHOD_KINDS}}
+
+
 def typed_proof(raw, rc):
     """Return only known fixed/numeric fields, never an arbitrary record from a child."""
     need(exact_shape(raw, RAW_SCOPE) and type(raw.get("tinyPasses")) is list)
@@ -242,7 +265,8 @@ def typed_proof(raw, rc):
     result = {"nativePhase": phase, "tinyPasses": list(TINY_ROWS[:len(rows)])}
     if rc != 0:
         error = raw.get("failureClass")
-        need(set(raw) <= allowed | {"failureClass", "clientFailure"} and raw.get("status") == "blocked" and
+        need(set(raw) <= allowed | {"failureClass", "clientFailure", "proxyBoundaryCounts"} and
+             raw.get("status") == "blocked" and
              type(error) is str and error in NATIVE_ERRORS)
         result["nativeFailure"] = error
         driver = raw.get("clientFailure")
@@ -252,6 +276,10 @@ def typed_proof(raw, rc):
                  type(driver["type"]) is str and driver["type"] in DRIVER_ERRORS)
             result["driverPhase"] = driver["stage"]
             result["driverFailure"] = driver["type"]
+        if "proxyBoundaryCounts" in raw:
+            need(phase in PROXY_BOUNDARY_PHASES and len(rows) == PROXY_BOUNDARY_PHASES[phase]
+                 and error == "RuntimeError" and "clientFailure" not in raw)
+            result["proxyBoundaryCounts"] = typed_proxy_counts(raw["proxyBoundaryCounts"])
         return result
     need(set(raw) == allowed and phase == "done" and raw.get("status") == "both_tiny_passed" and len(rows) == 2)
     need(raw.get("inputSha256") == {k: row[4] for k, row in INPUTS.items()} and raw.get("extensionTrees") == EXTENSIONS)

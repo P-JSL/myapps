@@ -68,6 +68,9 @@ DRIVER_STAGES = frozenset({
 DRIVER_ERRORS = frozenset({"AssertionError", "Error", "TypeError", "TimeoutError", "UnexpectedFailure"})
 ORIGIN_DELAY_MS = 130
 CHROMIUM = "156.0.8078.4"
+PROXY_COUNT_CAP = 255
+PROXY_METHOD_KINDS = ("GET", "HEAD", "CONNECT", "OPTIONS", "POST", "PUT", "DELETE", "unparsedOrUnsupported")
+PROXY_CANARY_PATH = "/owned-proxy-proof"
 
 
 def require(condition, message):
@@ -153,16 +156,18 @@ class DenyProxy:
     """Owned loopback sink; never relays. Proves even another loopback port is not bypassed."""
     def __init__(self):
         self.canary, self.other = 0, 0
+        self.other_before_first_canary, self.origin_form_canary_gets = 0, 0
+        self.other_methods = dict.fromkeys(PROXY_METHOD_KINDS, 0)
         self.lock = threading.Lock()
         owner = self
         class Handler(BaseHTTPRequestHandler):
             def deny(self):
-                expected = f"http://127.0.0.1:{self.server.server_port}/owned-proxy-proof"
-                with owner.lock:
-                    if self.command == "GET" and self.path == expected:
-                        owner.canary += 1
-                    else:
-                        owner.other += 1
+                expected = f"http://127.0.0.1:{self.server.server_port}{PROXY_CANARY_PATH}"
+                if self.command == "GET" and self.path == expected:
+                    with owner.lock:
+                        owner.canary = min(PROXY_COUNT_CAP, owner.canary + 1)
+                else:
+                    owner.record_other(self.command, self.command == "GET" and self.path == PROXY_CANARY_PATH)
                 self.send_response(403)
                 for name, value in (("Content-Length", "0"), ("Cache-Control", "no-store"),
                         ("Access-Control-Allow-Origin", "*"), ("X-Owned-Proxy-Guard", "1"),
@@ -170,6 +175,10 @@ class DenyProxy:
                     self.send_header(name, value)
                 self.end_headers()
             do_GET = do_HEAD = do_CONNECT = do_OPTIONS = do_POST = do_PUT = do_DELETE = deny
+            def send_error(self, code, message=None, explain=None):
+                # A parser rejection or unsupported method must not escape the zero-other gate.
+                owner.record_other("unparsedOrUnsupported", False)
+                super().send_error(code)  # Keep the base denial status; do not echo request-derived text.
             def log_message(self, *_args):
                 pass
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
@@ -181,9 +190,26 @@ class DenyProxy:
         self.server.shutdown()
         self.server.server_close()
         self.worker.join(5)
+    def record_other(self, method, origin_form_canary):
+        with self.lock:
+            self.other = min(PROXY_COUNT_CAP, self.other + 1)
+            kind = method if method in PROXY_METHOD_KINDS else "unparsedOrUnsupported"
+            self.other_methods[kind] = min(PROXY_COUNT_CAP, self.other_methods[kind] + 1)
+            if self.canary == 0:
+                self.other_before_first_canary = min(PROXY_COUNT_CAP, self.other_before_first_canary + 1)
+            if origin_form_canary:
+                self.origin_form_canary_gets = min(PROXY_COUNT_CAP, self.origin_form_canary_gets + 1)
+
     def proof(self):
         with self.lock:
             return self.canary, self.other
+
+    def boundary_counts(self):
+        with self.lock:
+            return {"exactCanaryGets": self.canary, "otherRequests": self.other,
+                    "otherBeforeFirstExactCanary": self.other_before_first_canary,
+                    "originFormCanaryGets": self.origin_form_canary_gets,
+                    "otherMethodCounts": self.other_methods.copy()}
 
 
 def clean_env():
@@ -240,7 +266,10 @@ def run_arm(host, directory, label, release, tool, data, media, av, budget, seen
                 state("true_browser_ui", typed)
             raise
         state("loopback_proxy_boundary")
-        require(sink.proof() == (1, 0), "Expected exactly one proxied local canary and zero other proxy requests.")
+        counts = sink.boundary_counts()
+        if (counts["exactCanaryGets"], counts["otherRequests"]) != (1, 0):
+            state("loopback_proxy_boundary", None, counts)
+            raise RuntimeError("Expected exactly one proxied local canary and zero other proxy requests.")
     state("full_wire_proof")
     audit = host.validate(nonce)
     require(audit["servedAssetDigestsVerified"] is True and audit["bodyCount"] == len(data["segments"]) and
@@ -299,10 +328,12 @@ def main():
               "actualSiteMeasured": False, "noUserMedia": True, "visualUpscaleMeasured": False,
               "requestedAdmission": opt.admission, "order": "BA", "admissionFixedResponseStartDelayMs": ORIGIN_DELAY_MS,
               "tinyPasses": []}
-    def state(name, client=None):
+    def state(name, client=None, proxy=None):
         report["phase"] = name
         if client:
             report["clientFailure"] = client
+        if proxy is not None:
+            report["proxyBoundaryCounts"] = proxy
         r2.write_json(work / ".chrome-admission.next", report)
         os.replace(work / ".chrome-admission.next", work / "chrome-admission.json")
     try:
@@ -352,7 +383,7 @@ def main():
                 for label, ver in PAIR:
                     prefix = mode + "_" + label.lower() + "_"
                     rows.append(run_arm(host, run / label, label, ext[label], (node, pw, browser, ff, r2),
-                        data, media, av, limit, seen, lambda n, c=None: state(prefix + n, c)))
+                        data, media, av, limit, seen, lambda n, c=None, p=None: state(prefix + n, c, p)))
                     if small:
                         report["tinyPasses"].append({"arm": label, "version": ver, "exactWireAndFullAV": True,
                                                       "realChromeSave": True, "ownedProxyCanaryDenied": True})

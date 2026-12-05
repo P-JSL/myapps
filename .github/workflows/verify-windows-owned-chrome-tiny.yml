@@ -1,8 +1,8 @@
-name: Verify Windows owned Chrome tiny saves only
+name: Diagnose Windows owned Chrome tiny proxy gate
 
 on:
   push:
-    branches: [codex/windows-owned-chrome-tiny-only]
+    branches: [codex/windows-owned-chrome-tiny-proxy-diagnostics]
     paths:
       - .github/workflows/verify-windows-owned-chrome-tiny.yml
       - 'tests/windows_owned_chrome_pair/**'
@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   chrome-tiny-only:
-    if: github.repository == 'P-JSL/myapps' && github.ref == 'refs/heads/codex/windows-owned-chrome-tiny-only' && github.event_name == 'push' && github.event.created == true && github.event.repository.private == false && github.run_attempt == 1
+    if: github.repository == 'P-JSL/myapps' && github.ref == 'refs/heads/codex/windows-owned-chrome-tiny-proxy-diagnostics' && github.event_name == 'push' && github.event.created == true && github.event.repository.private == false && github.run_attempt == 1
     runs-on: windows-2025
     timeout-minutes: 33
     defaults:
@@ -37,10 +37,10 @@ jobs:
             tests/windows_owned_hls_2gb
             tests/windows_owned_chrome_pair
 
-      - name: Require only the four exact test additions
+      - name: Require only three exact proxy-diagnostic test changes
         run: |
-          $base = 'cee3b63eaedc37551f43f297f47cfeb25abb320f'
-          $baseTree = 'd38ba33c6c2fd4573358f896fcd303913212650e'
+          $base = '9c22cd8b33d2c8e4ba70a86d35e825bb78a1e88e'
+          $baseTree = '34ee40be691e97f216b1e609b0cfc23d9c9fe617'
           $head = git rev-parse HEAD
           if ($LASTEXITCODE -ne 0 -or $head -cne $env:GITHUB_SHA) { throw 'Unexpected checkout.' }
           $parents = (git show -s --format='%P' HEAD) -split ' '
@@ -50,21 +50,20 @@ jobs:
           $tree = git rev-parse ($base + '^{tree}')
           if ($LASTEXITCODE -ne 0 -or $tree -cne $baseTree) { throw 'Unexpected parent tree.' }
           $actual = @(git -c core.quotepath=false diff --name-status --no-renames $base HEAD)
-          if ($LASTEXITCODE -ne 0) { throw 'Unable to enumerate exact test additions.' }
+          if ($LASTEXITCODE -ne 0) { throw 'Unable to enumerate exact test changes.' }
           $expectedPaths = @(
             '.github/workflows/verify-windows-owned-chrome-tiny.yml',
             'tests/windows_owned_chrome_pair/owned_chrome_tiny.py',
-            'tests/windows_owned_chrome_pair/chrome_pair.py',
-            'tests/windows_owned_chrome_pair/chrome-pair-driver.mjs'
+            'tests/windows_owned_chrome_pair/chrome_pair.py'
           )
-          $expected = @($expectedPaths | ForEach-Object { 'A' + [char]9 + $_ })
+          $expected = @($expectedPaths | ForEach-Object { 'M' + [char]9 + $_ })
           if ($actual.Length -ne $expected.Length -or (Compare-Object $actual $expected -CaseSensitive)) {
-            throw 'Unexpected additions or modifications.'
+            throw 'Unexpected changes outside the three reviewed diagnostic files.'
           }
           foreach ($path in $expectedPaths) {
             $entry = git ls-tree HEAD -- $path
             if ($LASTEXITCODE -ne 0 -or $entry -cnotmatch '^100644 blob [0-9a-f]{40}\t') {
-              throw 'A reviewed addition is not a regular source blob.'
+              throw 'A reviewed change is not a regular source blob.'
             }
           }
 
@@ -77,7 +76,7 @@ jobs:
             throw 'Invalid tiny wrapper type.'
           }
           $hash = (Get-FileHash -LiteralPath $script -Algorithm SHA256).Hash.ToLowerInvariant()
-          if ($hash -cne '6ba68815ab7e7c23784c96f3ba75cc51667666685618ba34d435b1b07970be95') { throw 'Tiny wrapper differs from the reviewed bytes.' }
+          if ($hash -cne '6d86be8c4b9f46ef634e34b52130e79556c5e914e884ade56c6697c1156d7add') { throw 'Tiny wrapper differs from the reviewed bytes.' }
           python -I -B $script
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
