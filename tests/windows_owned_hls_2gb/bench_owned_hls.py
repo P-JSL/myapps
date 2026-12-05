@@ -216,7 +216,7 @@ def stream_sig(ffmpeg, path, seconds):
     out = bounded_cmd([ffmpeg, "-v", "error", "-nostdin", "-threads", "2", "-protocol_whitelist", "file,pipe",
                        "-i", path, "-map", "0:v:0", "-map", "0:a:0", "-c:v", "rawvideo",
                        "-pix_fmt", "yuv420p", "-threads:v", "1", "-c:a", "pcm_s16le",
-                       "-vsync", "0", "-f", "streamhash", "-hash", "sha256", "-"], seconds)
+                       "-fps_mode:v", "passthrough", "-f", "streamhash", "-hash", "sha256", "-"], seconds)
     checks = {}
     for line in out.splitlines():
         matched = re.fullmatch(r"\d+,([va]),SHA256=([0-9a-f]{64})", line.strip())
