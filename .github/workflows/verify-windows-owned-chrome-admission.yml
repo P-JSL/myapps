@@ -1,0 +1,98 @@
+name: Diagnostic Windows owned Chrome full 130ms BA only
+
+on:
+  push:
+    branches: [codex/windows-owned-chrome-cft158-130ms-ba]
+    paths:
+      - .github/workflows/verify-windows-owned-chrome-admission.yml
+      - tests/windows_owned_chrome_pair/owned_chrome_admission.py
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: myapps-native-chrome-cft158-admission
+  cancel-in-progress: false
+
+jobs:
+  chrome-owned-admission:
+    if: github.repository == 'P-JSL/myapps' && github.ref == 'refs/heads/codex/windows-owned-chrome-cft158-130ms-ba' && github.event_name == 'push' && github.event.created == true && github.event.repository.private == false && github.run_attempt == 1
+    runs-on: windows-2025
+    timeout-minutes: 68
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Preserve reviewed source bytes
+        run: |
+          git config --global core.autocrlf false
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+          sparse-checkout: |
+            tests/windows_owned_hls_2gb
+            tests/windows_owned_chrome_pair
+
+      - name: Require exact two additive test-only files and positive tiny parent
+        run: |
+          $base = '6bd0514f0e1a72fcb80de9e2232cb6dd20e2517e'
+          $baseTree = '66f0b273d2ddd754b8c50f55d2bc0c6285dd8f36'
+          $head = git rev-parse HEAD
+          if ($LASTEXITCODE -ne 0 -or $head -cne $env:GITHUB_SHA) { throw 'Unexpected checkout.' }
+          $parents = (git show -s --format='%P' HEAD) -split ' '
+          if ($LASTEXITCODE -ne 0 -or $parents.Length -ne 1 -or $parents[0] -cne $base) {
+            throw 'Unexpected sole source parent.'
+          }
+          $tree = git rev-parse ($base + '^{tree}')
+          if ($LASTEXITCODE -ne 0 -or $tree -cne $baseTree) { throw 'Unexpected parent tree.' }
+          $actual = @(git -c core.quotepath=false diff --name-status --no-renames $base HEAD)
+          if ($LASTEXITCODE -ne 0) { throw 'Unable to enumerate test-only additions.' }
+          $paths = @(
+            '.github/workflows/verify-windows-owned-chrome-admission.yml',
+            'tests/windows_owned_chrome_pair/owned_chrome_admission.py'
+          )
+          $expected = @($paths | ForEach-Object { 'A' + [char]9 + $_ })
+          if ($actual.Length -ne 2 -or (Compare-Object $actual $expected -CaseSensitive)) {
+            throw 'Unexpected change outside the two reviewed additions.'
+          }
+          foreach ($path in $paths) {
+            $entry = git ls-tree HEAD -- $path
+            if ($LASTEXITCODE -ne 0 -or $entry -cnotmatch '^100644 blob [0-9a-f]{40}\t') {
+              throw 'Unexpected source entry mode.'
+            }
+          }
+          $script = $paths[1]
+          $item = Get-Item -LiteralPath $script -Force
+          if (-not ($item -is [IO.FileInfo]) -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+            throw 'Invalid Chrome wrapper type.'
+          }
+          $hash = (Get-FileHash -LiteralPath $script -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($hash -cne 'f89d530a95c741fc2f8a3b36023351f3517e7b21026c51305c06a9bcab96e6f6') { throw 'Chrome wrapper differs from the reviewed bytes.' }
+
+      - name: Verify exact prior tiny evidence metadata in an isolated step
+        timeout-minutes: 2
+        env:
+          MYAPPS_TINY_WITNESS_TOKEN: ${{ github.token }}
+        run: |
+          python -I -B tests/windows_owned_chrome_pair/owned_chrome_admission.py --prove-prior-tiny
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Run the frozen tiny prerequisite then one owned full BA at 130ms
+        timeout-minutes: 59
+        run: |
+          python -I -B tests/windows_owned_chrome_pair/owned_chrome_admission.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Retain only the sanitized numeric and hash receipt
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: windows-owned-chrome-130ms-admission-${{ github.run_id }}
+          path: owned-chrome-admission-evidence/chrome-130ms-admission.json
+          if-no-files-found: warn
+          retention-days: 3
