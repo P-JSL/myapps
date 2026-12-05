@@ -31,9 +31,49 @@ CASES = tuple(
 MASK = ("format_id", "protocol", "width", "height", "vcodec", "acodec")
 
 
+PAIR_GATE_CODES = {
+    "unexpected filter run": "filter_invocation",
+    "baseline path not original Lanczos": "baseline_lanczos",
+    "fresh metadata and complete download GET contract": "fresh_http_contract",
+    "lease leak": "resource_lease",
+    "selected bytes changed": "input_selection_hash",
+    "publish/staging count": "publish_staging_count",
+    "native engine rejected owned arm": "native_engine_rejected",
+    "native packet probe": "packet_probe",
+    "missing A/V": "stream_layout",
+    "frame/packet count": "frame_packet_count",
+    "native presentation probe": "presentation_probe",
+    "display frames invalid": "display_frames",
+    "container duration": "container_duration",
+    "output frame, PTS, metadata or duration parity": "output_format_timing_parity",
+    "track/source selection parity": "selection_parity",
+    "target dimensions": "target_geometry",
+    "source A/V packet parity": "audio_packet_parity",
+    "source video PTS": "source_video_pts",
+    "decoded audio": "decoded_audio",
+    "audio marker": "audio_marker",
+    "PCM hashes, timing parity": "pcm_sync_parity",
+    "luma read": "luma_decode",
+    "luma frame count": "luma_frame_count",
+    "full-resolution SSIM unavailable": "ssim_metric",
+    "visual/audio marker mismatch": "av_marker_sync",
+}
+PAIR_ARM_GATES = frozenset(("filter_invocation", "baseline_lanczos", "fresh_http_contract", "resource_lease", "input_selection_hash", "publish_staging_count", "native_engine_rejected"))
+PAIR_PROBE_GATES = frozenset(("packet_probe", "stream_layout", "frame_packet_count", "presentation_probe", "display_frames", "container_duration"))
+PAIR_VERIFY_GATES = PAIR_PROBE_GATES | frozenset((
+    "output_format_timing_parity", "selection_parity", "target_geometry", "audio_packet_parity",
+    "source_video_pts", "decoded_audio", "audio_marker", "pcm_sync_parity",
+    "luma_decode", "luma_frame_count", "ssim_metric", "av_marker_sync",
+))
+PAIR_STEP_GATE = {"arm_a": PAIR_ARM_GATES, "arm_b": PAIR_ARM_GATES, "source_probe": PAIR_PROBE_GATES,
+                  "verify_pair": PAIR_VERIFY_GATES, "finalize_pair": frozenset()}
+
+
 def require(ok, label):
     if not ok:
-        raise RuntimeError(label)
+        error = RuntimeError(label)
+        error.frozen_gate_code = PAIR_GATE_CODES.get(label)
+        raise error
 
 
 def sha(path):
@@ -341,6 +381,8 @@ def arm(App, engine, root, temp, server, source, label, enabled, target="720", c
                     "native processing cancellation not proved")
             require(not list(output.iterdir()), "cancelled arm left staged/published output")
             v = None
+        except engine.EngineError:
+            require(False, "native engine rejected owned arm")
     finally:
         watchdog.cancel()
     with server.capture_lock:
@@ -427,6 +469,7 @@ def exploratory_smoke(binary, probe_bin, work):
 
 def controller(args):
     report = {"phase": "init", "status": "started", "frozen_filter": FILTER, "rows": []}
+    pair_step = None
     report_path = args.report.resolve()
     report_path.parent.mkdir(parents=True, exist_ok=True)
     def flush():
@@ -458,10 +501,16 @@ def controller(args):
                 report["fixture"] = tag
                 result = {}
                 for mode in (("a", "b") if i % 2 == 0 else ("b", "a")):
+                    pair_step = (i + 1, "arm_a" if mode == "a" else "arm_b")
                     result[mode] = arm(App, engine, root, work, src, source, f"{tag}-{mode}", mode == "b")
-                row = verify_ab(result["a"], result["b"], binary, probe_bin, geometry, probe(probe_bin, source), truth)
+                pair_step = (i + 1, "source_probe")
+                source_probe = probe(probe_bin, source)
+                pair_step = (i + 1, "verify_pair")
+                row = verify_ab(result["a"], result["b"], binary, probe_bin, geometry, source_probe, truth)
+                pair_step = (i + 1, "finalize_pair")
                 row.update({"regime": regime, "tag": tag, "source_sha": sha(source), "truth_sha": sha(truth)})
                 report["rows"].append(row)
+                pair_step = None
                 flush()
             report["phase"] = "opt_out_and_geometry"
             source = fixtures[0][2]
@@ -482,8 +531,11 @@ def controller(args):
     except (RuntimeError, TimeoutError, subprocess.TimeoutExpired, OSError, ValueError, KeyError) as exc:
         report["status"] = "stopped"
         report["failure_type"] = type(exc).__name__
-        if type(exc) is RuntimeError and re.fullmatch("[A-Za-z0-9/,. _:+-]{1,120}", str(exc)):
-            report["failure"] = str(exc)
+        if report["phase"] == "matched_engine_pairs" and pair_step is not None:
+            ordinal, operation = pair_step
+            gate = getattr(exc, "frozen_gate_code", None) if type(exc) is RuntimeError else None
+            report["pair_stop"] = {"pair_ordinal": ordinal, "operation": operation,
+                                   "gate": gate if type(gate) is str and gate in PAIR_STEP_GATE[operation] else "unclassified"}
         raise SystemExit(f"Stopped at {report['phase']} ({report['failure_type']})") from None
     finally:
         flush()

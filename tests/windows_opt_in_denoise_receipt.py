@@ -29,6 +29,17 @@ ROW_HASH_KEYS = ("source_and_selection_sha", "a_output_sha", "b_output_sha", "a_
 SCORE_KEYS = ("ssim_y", "ssim_u", "ssim_v", "temporal_mean", "temporal_max", "cut_temporal_max", "marker_frame")
 
 
+PAIR_ARM_GATES = frozenset(("filter_invocation", "baseline_lanczos", "fresh_http_contract", "resource_lease", "input_selection_hash", "publish_staging_count", "native_engine_rejected"))
+PAIR_PROBE_GATES = frozenset(("packet_probe", "stream_layout", "frame_packet_count", "presentation_probe", "display_frames", "container_duration"))
+PAIR_VERIFY_GATES = PAIR_PROBE_GATES | frozenset((
+    "output_format_timing_parity", "selection_parity", "target_geometry", "audio_packet_parity",
+    "source_video_pts", "decoded_audio", "audio_marker", "pcm_sync_parity",
+    "luma_decode", "luma_frame_count", "ssim_metric", "av_marker_sync",
+))
+PAIR_STEP_GATE = {"arm_a": PAIR_ARM_GATES, "arm_b": PAIR_ARM_GATES, "source_probe": PAIR_PROBE_GATES,
+                  "verify_pair": PAIR_VERIFY_GATES, "finalize_pair": frozenset()}
+
+
 def demand(predicate):
     if not predicate:
         raise ValueError("denoise_receipt_invalid")
@@ -121,10 +132,20 @@ def frozen_summary(rows):
 
 
 def receipt(phase="runner_boundary", failure_type="InvalidOrMissingReport"):
-    return {"schema": "myapps-owned-windows-denoise-capability-recovery-v1",
+    return {"schema": "myapps-owned-windows-denoise-pair-diagnostic-v1",
             "status": "not_measured", "phase": phase, "failure_type": failure_type,
             "performance_qualified": False, "release_qualified": False,
             "independent_visual_gate": "not_tested"}
+
+
+def typed_pair_stop(obj, rows, failure):
+    exact(obj, ("pair_ordinal", "operation", "gate"))
+    ordinal, operation, gate = obj["pair_ordinal"], obj["operation"], obj["gate"]
+    demand(type(ordinal) is int and 1 <= ordinal <= 12 and ordinal == len(rows) + 1)
+    demand(type(operation) is str and operation in PAIR_STEP_GATE)
+    demand(type(gate) is str and (gate == "unclassified" or
+           (failure == "RuntimeError" and gate in PAIR_STEP_GATE[operation])))
+    return {"pair_ordinal": ordinal, "operation": operation, "gate": gate}
 
 
 def project(data, native_ok):
@@ -136,12 +157,16 @@ def project(data, native_ok):
     demand(type(raw_rows) is list and len(raw_rows) <= len(CASES))
     rows = [row(item, spec) for item, spec in zip(raw_rows, CASES)]
     if not native_ok:
-        demand(set(data) <= base | {"runtime", "fixture", "bypass", "cancellation", "failure_type", "failure"}
+        demand(set(data) <= base | {"runtime", "fixture", "bypass", "cancellation", "failure_type", "pair_stop"}
                and phase != "complete" and data["status"] in ("started", "stopped"))
         if "runtime" in data:
             runtime(data["runtime"])
         failure = data.get("failure_type")
-        return dict(receipt(phase, failure if failure in FAILURE_TYPES else "NativeNonzero"), verified_row_count=len(rows))
+        result = dict(receipt(phase, failure if failure in FAILURE_TYPES else "NativeNonzero"), verified_row_count=len(rows))
+        if "pair_stop" in data:
+            demand(phase == "matched_engine_pairs" and data["status"] == "stopped" and "runtime" in data)
+            result["pair_stop"] = typed_pair_stop(data["pair_stop"], rows, result["failure_type"])
+        return result
     exact(data, base | {"runtime", "bypass", "cancellation", "summary"})
     demand(data["status"] == "measured" and phase == "complete" and len(rows) == len(CASES))
     runtime_row = runtime(data["runtime"])
