@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 import hashlib
+import http.client
 import importlib.util
 import json
 import os
@@ -43,8 +44,12 @@ CANDIDATE_SOURCE_BLOBS = {
 CLEAN_OLD = rb"(?:\.part(?:-Frag\d+)?)?(?:\.ytdl)?"
 CLEAN_NEW = rb"(?:\.part(?:-Frag\d+(?:\.part)?)?)?(?:\.ytdl)?"
 REPO = "P-JSL/myapps"
-BRANCH = "codex/windows-owned-hls-paired-desktop-admission"
+BRANCH = "codex/windows-owned-hls-paired-desktop-proof-transport"
+PROOF_JOB = "one-native-desktop-pair"
 SCHEMA = "myapps-owned-windows-desktop-pair-admission-v1"
+PROOF_SCHEMA = "myapps-owned-desktop-cancel-proof-receipt-v1"
+PROOF_TOKEN_ENV = "MYAPPS_CANCEL_PROOF_TOKEN"
+ADMISSION_LOCK_SHA256 = "12dee488d52d7f0bed7c9abebc5df88f9d6219da87ffbde8c9c877c7c49db540"
 CANCEL_BRANCH = "codex/windows-owned-hls-matched-cancel-diagnostic"
 CANCEL_WORKFLOW = ".github/workflows/verify-windows-owned-hls-matched-cancel.yml"
 # Exact root-reviewed positive native receipt; not a branch-family allowlist.
@@ -53,6 +58,12 @@ CANCEL_EVIDENCE = (
     "3f14462052a15da3f41111e3b7cdb19a480c9ada02140a37cfb7f7c275e35aa0",
 )
 API_ROOT = "https://api.github.com/repos/P-JSL/myapps"
+PROOF_ROUTES = {
+    "cancel_run": f"/actions/runs/{CANCEL_EVIDENCE[0]}",
+    "cancel_artifact": f"/actions/artifacts/{CANCEL_EVIDENCE[2]}",
+}
+CANDIDATE_COMMIT_ROUTE = "/git/commits/" + CANDIDATE_GIT
+PROOF_TOKEN = re.compile(r"[A-Za-z0-9_.-]{16,2048}")
 AUTHORIZATION_CONDITIONS = (
     "matchedA904ParentAndCleanupVerified", "realPayloadCancelVerified", "cleanedOwnedResidueIsZero",
     "foreignOwnershipRetained", "sameRuntimeVerified",
@@ -67,21 +78,56 @@ class StopRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-def api_public_json(relative):
-    # Only exact metadata of the pinned commit/declared cancel evidence; URLs in responses are never opened.
-    need(relative == "/git/commits/" + CANDIDATE_GIT
-         or re.fullmatch(r"/actions/(?:runs|artifacts)/[1-9][0-9]{0,15}", relative), "nonallowed_api_path")
+class MetadataError(EvidenceError):
+    def __init__(self, endpoint, failure, diagnostic=None):
+        super().__init__(failure)
+        self.evidence = {"endpoint": endpoint, "kind": failure}
+        if diagnostic is not None:
+            self.evidence.update(diagnostic)
+
+
+def metadata_json(endpoint, relative, *, proof_token=None):
+    routes = {**PROOF_ROUTES, "candidate_commit": CANDIDATE_COMMIT_ROUTE}
+    need(endpoint in routes and relative == routes[endpoint], "nonallowed_api_path")
+    if endpoint in PROOF_ROUTES:
+        if not isinstance(proof_token, str) or not PROOF_TOKEN.fullmatch(proof_token):
+            raise MetadataError(endpoint, "missing_or_invalid_proof_credential")
+    else:
+        need(proof_token is None, "credential_outside_cancel_proof")
     coord = API_ROOT + relative
-    headers = {"User-Agent": "myapps-pair-admission-public-proof", "Accept": "application/vnd.github+json",
-               "X-GitHub-Api-Version": "2022-11-28"}
-    # Do not send auth/cookies or follow redirects; exact older evidence is read-only.
+    request = urllib.request.Request(coord, headers={"User-Agent": "myapps-pair-admission-proof",
+                                     "Accept": "application/vnd.github+json",
+                                     "X-GitHub-Api-Version": "2022-11-28"}, method="GET")
+    if proof_token is not None:
+        request.add_unredirected_header("Authorization", "Bearer " + proof_token)
+    # Only the two exact proof coordinates can receive a credential. No
+    # redirects or response-derived URLs, including when those endpoints fail.
     opener = urllib.request.build_opener(StopRedirect())
-    with opener.open(urllib.request.Request(coord, headers=headers), timeout=16) as resp:
-        need(resp.status == 200 and resp.geturl() == coord, "noncanonical_api_response")
-        data = resp.read(196_609)
-        need(0 < len(data) <= 196_608, "invalid_proof_metadata_size")
+    try:
+        with opener.open(request, timeout=16) as resp:
+            if resp.status != 200 or resp.geturl() != coord:
+                raise MetadataError(endpoint, "noncanonical_api_response")
+            data = resp.read(196_609)
+    except urllib.error.HTTPError as err:
+        with err:
+            status = err.code
+            headers = err.headers or {}
+            remaining = headers.get("X-RateLimit-Remaining", "")
+            remaining_zero = int(remaining) == 0 if isinstance(remaining, str) and re.fullmatch(r"[0-9]{1,9}", remaining) else None
+            diagnostic = {"status": status if type(status) is int and 100 <= status <= 599 else None,
+                          "remainingZero": remaining_zero,
+                          "retryAfterPresent": "Retry-After" in headers}
+        raise MetadataError(endpoint, "http", diagnostic) from None
+    except (urllib.error.URLError, OSError, http.client.HTTPException):
+        raise MetadataError(endpoint, "transport") from None
+    if not 0 < len(data) <= 196_608:
+        raise MetadataError(endpoint, "invalid_proof_metadata_size")
+    try:
         doc = json.loads(data)
-    need(isinstance(doc, dict), "invalid_proof_metadata")
+    except (ValueError, RecursionError):
+        raise MetadataError(endpoint, "invalid_proof_metadata") from None
+    if not isinstance(doc, dict):
+        raise MetadataError(endpoint, "invalid_proof_metadata")
     return doc
 
 
@@ -93,8 +139,7 @@ def hex_ok(regex, value):
     return type(value) is str and regex.fullmatch(value) is not None
 
 
-def cancel_proof(lock, api=api_public_json):
-    """Read exact cancel metadata only after root-attested successful private review."""
+def validated_cancel_pin(lock):
     need(isinstance(lock, dict) and set(lock) == {"schema", "approval"} and lock["schema"] == SCHEMA,
          "wrong_admission_lock_schema")
     data = lock["approval"]
@@ -116,7 +161,18 @@ def cancel_proof(lock, api=api_public_json):
     need(data["cancelRunId"] not in (47487278954, 47490662394), "shipping_smoke_or_control_is_not_matched_proof")
     need((data["cancelRunId"], data["cancelHeadSha"], data["cancelArtifactId"],
           data["cancelArtifactDigest"]) == CANCEL_EVIDENCE, "wrong_reviewed_cancel_receipt")
-    run = api(f"/actions/runs/{data['cancelRunId']}")
+    return data
+
+
+def pinned_cancel_summary(data):
+    return {"runId": data["cancelRunId"], "attempt": data["cancelAttempt"], "headSha": data["cancelHeadSha"],
+            "artifactId": data["cancelArtifactId"], "artifactArchiveSha256": data["cancelArtifactDigest"],
+            "candidateEngineGitBlob": CLEAN_ENGINE, "candidateRuntimeTreeSha256": RUNTIME_TREE}
+
+
+def cancel_proof(data, *, api):
+    """Read exact cancel metadata only after root-attested successful private review."""
+    run = api("cancel_run", f"/actions/runs/{data['cancelRunId']}")
     need(run.get("id") == data["cancelRunId"] and run.get("run_attempt") == data["cancelAttempt"]
          and run.get("status") == "completed" and run.get("conclusion") == "success"
          and run.get("head_sha") == data["cancelHeadSha"] and run.get("head_branch") == data["cancelBranch"]
@@ -124,7 +180,7 @@ def cancel_proof(lock, api=api_public_json):
          and run.get("repository", {}).get("full_name") == REPO
          and run.get("head_repository", {}).get("full_name") == REPO,
          "official_cancel_run_metadata_differs")
-    artifact = api(f"/actions/artifacts/{data['cancelArtifactId']}")
+    artifact = api("cancel_artifact", f"/actions/artifacts/{data['cancelArtifactId']}")
     owner = artifact.get("workflow_run") or {}
     need(artifact.get("id") == data["cancelArtifactId"] and artifact.get("name") == data["cancelArtifactName"]
          and artifact.get("digest") == "sha256:" + data["cancelArtifactDigest"]
@@ -137,13 +193,55 @@ def cancel_proof(lock, api=api_public_json):
          "official_cancel_artifact_metadata_differs")
     # Metadata agreement does not examine contents; root verifies the underlying
     # artifact by complete SHA and checks the actual native evidence before pinning.
-    return {"runId": data["cancelRunId"], "attempt": data["cancelAttempt"], "headSha": data["cancelHeadSha"],
-            "artifactId": artifact["id"], "artifactArchiveSha256": data["cancelArtifactDigest"],
-            "candidateEngineGitBlob": CLEAN_ENGINE, "candidateRuntimeTreeSha256": RUNTIME_TREE}
+    return pinned_cancel_summary(data)
+
+
+def exact_admission_pin():
+    path = DIR / "admission-lock.json"
+    need(r2.regular(path), "invalid_input_json")
+    with path.open("rb") as body:
+        raw = body.read(35_001)
+    need(0 < len(raw) <= 35_000 and hashlib.sha256(raw).hexdigest() == ADMISSION_LOCK_SHA256,
+         "admission_lock_digest_changed")
+    return validated_cancel_pin(json.loads(raw))
+
+
+def same_job_receipt_path(path, alloc):
+    runner_temp = os.environ.get("RUNNER_TEMP", "")
+    need(os.environ.get("GITHUB_JOB") == PROOF_JOB and Path(runner_temp).is_absolute(),
+         "invalid_cancel_proof_job_scope")
+    root = r2.trusted_dir(Path(runner_temp))
+    expected = root / f"myapps-owned-paired-desktop-proof-{alloc['runId']}-{alloc['attempt']}.json"
+    need(path.absolute() == expected, "noncanonical_cancel_proof_receipt_path")
+    return expected
+
+
+def receipt_bytes(alloc, verified_proof):
+    return (json.dumps({"schema": PROOF_SCHEMA, "job": PROOF_JOB, "allocation": alloc,
+                        "admissionLockSha256": ADMISSION_LOCK_SHA256, "cancelProof": verified_proof},
+                       sort_keys=True, separators=(",", ":"), allow_nan=False) + "\n").encode("ascii")
+
+
+def retain_cancel_receipt(path, alloc, data, token, *, api=metadata_json):
+    # Only the proof process owns the credential and it does not spawn children.
+    need(not os.path.lexists(path), "cancel_proof_receipt_already_exists")
+    proof = cancel_proof(data, api=lambda endpoint, relative: api(endpoint, relative, proof_token=token))
+    with path.open("xb") as body:
+        body.write(receipt_bytes(alloc, proof))
+
+
+def consume_cancel_receipt(path, alloc, data):
+    need(r2.regular(path), "cancel_proof_receipt_missing_or_nonregular")
+    proof = pinned_cancel_summary(data)
+    expected = receipt_bytes(alloc, proof)
+    with path.open("rb") as body:
+        need(body.read(len(expected) + 1) == expected, "cancel_proof_receipt_content_differs")
+    path.unlink()
+    return proof
 
 
 def candidate_source(work):
-    commit = api_public_json("/git/commits/" + CANDIDATE_GIT)
+    commit = metadata_json("candidate_commit", CANDIDATE_COMMIT_ROUTE)
     need(commit.get("sha") == CANDIDATE_GIT and commit.get("tree", {}).get("sha") == CANDIDATE_TREE,
          "firstparty_candidate_commit_or_tree_mismatch")
     root = work / "candidate-src"
@@ -282,14 +380,18 @@ def typed_benchmark_evidence(path):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--private-root", type=Path, required=True)
+    mode = p.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--prove-cancel-only", action="store_true")
+    mode.add_argument("--private-root", type=Path)
+    p.add_argument("--proof-receipt", type=Path, required=True)
     p.add_argument("--report", type=Path, required=True)
     a = p.parse_args()
+    token = os.environ.pop(PROOF_TOKEN_ENV, None)
     need(sys.platform == "win32", "native_win64_required")
     report = a.report.absolute()
     r2.trusted_dir(report.parent)
     temp = report.with_name(report.name + ".next")
-    need(not report.exists() and not temp.exists(), "report_path_already_exists")
+    need(not os.path.lexists(report) and not os.path.lexists(temp), "report_path_already_exists")
     summary = {"schema": SCHEMA, "status": "blocked", "launchClass": "paired-desktop-owned-130ms-admission",
                "nativeDesktopOnly": True, "noUserMedia": True, "sourceProtectionDisabled": False,
                "performanceQualified": False, "productReleaseQualified": False}
@@ -298,10 +400,20 @@ def main():
         r2.write_json(temp, summary)
         os.replace(temp, report)
     try:
-        checkpoint("verify_native_scope_and_record_hardware")
+        summary["phase"] = "verify_native_scope_and_record_hardware"
+        if not a.prove_cancel_only:
+            checkpoint(summary["phase"])
         summary["allocation"] = allocation()
-        checkpoint("await_independent_candidate_cancel_proof")
-        summary["cancelProof"] = cancel_proof(unique_json(DIR / "admission-lock.json", 35_000))
+        summary["phase"] = "verify_exact_admission_lock_and_receipt_scope"
+        pin = exact_admission_pin()
+        receipt = same_job_receipt_path(a.proof_receipt, summary["allocation"])
+        if a.prove_cancel_only:
+            summary["phase"] = "fetch_exact_cancel_proof_metadata"
+            retain_cancel_receipt(receipt, summary["allocation"], pin, token)
+            return 0
+        need(token is None, "unexpected_credential_in_native_pair_step")
+        checkpoint("consume_same_job_cancel_proof_receipt")
+        summary["cancelProof"] = consume_cancel_receipt(receipt, summary["allocation"], pin)
         checkpoint("fresh_runner_storage")
         root = r2.trusted_dir(a.private_root)
         need(not list(root.iterdir()) and report.parent != root and not report.is_relative_to(root),
@@ -350,6 +462,8 @@ def main():
         # Only our short internal symbols are included; no vendor stderr/URL.
         if isinstance(err, EvidenceError) and re.fullmatch(r"[a-z][a-z0-9_]{3,100}", str(err)):
             summary["failureCode"] = str(err)
+        if isinstance(err, MetadataError):
+            summary["failureTransport"] = err.evidence
         print(f"Owned native desktop pair blocked in {summary['phase']} ({summary['failureClass']}).",
               file=sys.stderr, flush=True)
         checkpoint(summary["phase"])
