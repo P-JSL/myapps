@@ -1,17 +1,25 @@
-name: Verify Windows opt-in denoise quality
+name: Verify frozen owned Windows opt-in denoise
 
 on:
   push:
-    branches: [codex/windows-verify-opt-in-denoise]
+    branches: [codex/windows-verify-opt-in-denoise-capability-recovery]
+    paths:
+      - .github/workflows/verify-windows-opt-in-denoise.yml
+      - tests/windows_opt_in_denoise.py
+      - tests/windows_opt_in_denoise_receipt.py
 
 permissions:
   contents: read
 
+concurrency:
+  group: windows-owned-opt-in-denoise-capability-recovery
+  cancel-in-progress: false
+
 jobs:
   windows-opt-in-denoise:
-    if: github.repository == 'P-JSL/myapps' && github.ref == 'refs/heads/codex/windows-verify-opt-in-denoise'
+    if: github.repository == 'P-JSL/myapps' && github.ref == 'refs/heads/codex/windows-verify-opt-in-denoise-capability-recovery' && github.event_name == 'push' && github.event.created == true && github.event.repository.private == false && github.run_attempt == 1
     runs-on: windows-2025
-    timeout-minutes: 15
+    timeout-minutes: 27
     env:
       PYTHONUTF8: '1'
       NO_PROXY: '127.0.0.1,localhost'
@@ -20,56 +28,95 @@ jobs:
         shell: pwsh
     steps:
       - name: Preserve exact source bytes
-        run: git config --global core.autocrlf false
+        run: |
+          git config --global core.autocrlf false
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-          fetch-depth: 3
+          fetch-depth: 2
           sparse-checkout: |
             desktop
             scripts
             tests
+            licenses
 
-      - name: Build a single SHA-verified unchanged Windows desktop bundle
-        timeout-minutes: 6
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Fix exact Windows allocation, parent and three test files
         run: |
-          $base = '151ff7c91a8f4a05f52c809dab23a0279ef2b17f'
-          git merge-base --is-ancestor $base HEAD
-          if ($LASTEXITCODE -ne 0) { throw 'Pilot base revision not present in branch history' }
-          $changes = @(git diff --name-only $base HEAD)
-          if ($changes.Count -ne 2 -or ($changes -notcontains '.github/workflows/verify-windows-opt-in-denoise.yml') -or ($changes -notcontains 'tests/windows_opt_in_denoise.py')) {
-            throw 'Unexpected package source changes'
+          if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or $env:RUNNER_OS -ne 'Windows' -or $env:RUNNER_ARCH -ne 'X64' -or $env:GITHUB_WORKFLOW_SHA -cne $env:GITHUB_SHA) { throw 'Unexpected Windows test allocation.' }
+          python -I -B -c "import os,struct,sys; assert sys.platform=='win32' and struct.calcsize('P')==8 and os.cpu_count()==4"
+          if ($LASTEXITCODE -ne 0) { throw 'Expected native Windows x64 with four logical CPUs.' }
+          $parent = '6b86b0a63cec9c88f29634578ea9b4e0a5f1f7e3'
+          $head = git rev-parse HEAD
+          if ($LASTEXITCODE -ne 0 -or $head -cne $env:GITHUB_SHA) { throw 'Unexpected test checkout.' }
+          $parents = @((git show -s --format='%P' HEAD) -split ' ')
+          if ($LASTEXITCODE -ne 0 -or $parents.Count -ne 1 -or $parents[0] -cne $parent) { throw 'Unexpected test parent.' }
+          $tree = git rev-parse ($parent + '^{tree}')
+          if ($LASTEXITCODE -ne 0 -or $tree -cne '3128b6ca8ff428028c4a09e0bd0cc1556b35f595') { throw 'Unexpected parent tree.' }
+          $diff = @(git -c core.quotepath=false diff --name-status --no-renames $parent HEAD)
+          if ($LASTEXITCODE -ne 0) { throw 'Unable to require the exact test-only delta.' }
+          $expected = @(
+            ('M' + [char]9 + '.github/workflows/verify-windows-opt-in-denoise.yml'),
+            ('M' + [char]9 + 'tests/windows_opt_in_denoise.py'),
+            ('A' + [char]9 + 'tests/windows_opt_in_denoise_receipt.py')
+          )
+          if ($diff.Count -ne $expected.Count -or (Compare-Object $diff $expected -CaseSensitive)) { throw 'Unexpected non-test change.' }
+          $pins = @{
+            'tests/windows_opt_in_denoise.py' = '18a07370a6cc3d84f3b08e8d75988c37b63e983c'
+            'tests/windows_opt_in_denoise_receipt.py' = 'd8c1dfbc939248e108aa7e0d024447653ff16663'
+            'tests/windows_no_cache_speed_pilot.py' = 'd422866f87a0bba1ea8b43e5bbac954c3896148c'
+            'scripts/build-desktop.py' = 'c608df10b65d2af209c22d52401a9a7d8db1c8f9'
+            'desktop/engine.py' = 'ac754226a1c46b168a05b88ca738cafaa97be398'
+          }
+          foreach ($path in $pins.Keys) {
+            $blob = git hash-object --no-filters -- $path
+            if ($LASTEXITCODE -ne 0 -or $blob -cne $pins[$path]) { throw 'Unexpected source bytes.' }
           }
           $lock = (Get-FileHash desktop/dependencies-lock.json -Algorithm SHA256).Hash.ToLowerInvariant()
-          if ($lock -ne '759ce4816ea2ab2efeedf7a8702da709772c21e87213531f9c91ddc55ce8be43') { throw 'Runtime lock SHA mismatch' }
-          $staging = Join-Path $env:RUNNER_TEMP 'pilot-opt-in-denoise'
-          $inputs = Join-Path $staging 'inputs'
-          New-Item -ItemType Directory -Force $inputs | Out-Null
-          gh release download v1.19.4 --repo P-JSL/myapps --dir $inputs --pattern my-video-app-desktop-windows-x64.zip
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $output = Join-Path $staging 'exact.zip'
-          python -B scripts/build-desktop.py --cache $inputs --output $output
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          Expand-Archive -LiteralPath $output -DestinationPath $staging
-          "OPT_IN_DENOISE_ROOT=$(Join-Path $staging 'MyVideoApp')" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          if ($lock -cne '759ce4816ea2ab2efeedf7a8702da709772c21e87213531f9c91ddc55ce8be43') { throw 'Unexpected runtime lock.' }
+          $staging = Join-Path $env:RUNNER_TEMP ("owned-denoise-" + $env:GITHUB_RUN_ID)
+          if (Test-Path -LiteralPath $staging) { throw 'Unexpected reused test staging.' }
+          New-Item -ItemType Directory -Path $staging | Out-Null
+          ('FROZEN_DENOISE_ROOT=' + $staging) | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
 
-      - name: Require actual packaged LGPL capability, then compare owned media
-        timeout-minutes: 8
+      - name: Build the exact packaged runtime using only verified public lock inputs
+        timeout-minutes: 9
         run: |
-          $root = $env:OPT_IN_DENOISE_ROOT
-          $python = Join-Path $root 'runtime/python/python.exe'
-          & $python -I -B tests/windows_opt_in_denoise.py --app-root $root --report artifacts/windows-opt-in-denoise/report.json
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $false
+          foreach ($name in ('GH_TOKEN','GITHUB_TOKEN','GITHUB_PAT','ACTIONS_RUNTIME_TOKEN','SSL_CERT_FILE','REQUESTS_CA_BUNDLE','HTTPS_PROXY','HTTP_PROXY','ALL_PROXY')) { Remove-Item "Env:$name" -ErrorAction SilentlyContinue }
+          $staging = $env:FROZEN_DENOISE_ROOT
+          $inputs = Join-Path $staging 'inputs'
+          $output = Join-Path $staging 'exact.zip'
+          python -I -B scripts/build-desktop.py --cache $inputs --output $output *> (Join-Path $staging 'private-build.log')
+          if ($LASTEXITCODE -ne 0) { throw 'Pinned build or public lock acquisition failed.' }
+          Expand-Archive -LiteralPath $output -DestinationPath $staging
 
-      - name: Retain aggregate measurements and hashes only
+      - name: Validate packaged LGPL graph and run the frozen owned clips
+        timeout-minutes: 15
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $false
+          foreach ($name in ('GH_TOKEN','GITHUB_TOKEN','GITHUB_PAT','ACTIONS_RUNTIME_TOKEN','HTTPS_PROXY','HTTP_PROXY','ALL_PROXY')) { Remove-Item "Env:$name" -ErrorAction SilentlyContinue }
+          $staging = $env:FROZEN_DENOISE_ROOT
+          $root = Join-Path $staging 'MyVideoApp'
+          $raw = Join-Path $staging 'private-raw.json'
+          $python = Join-Path $root 'runtime/python/python.exe'
+          $out = Join-Path $env:GITHUB_WORKSPACE 'owned-denoise-evidence'
+          if (Test-Path -LiteralPath $out) { throw 'Unexpected reused evidence directory.' }
+          New-Item -ItemType Directory -Path $out | Out-Null
+          & $python -I -B tests/windows_opt_in_denoise.py --app-root $root --report $raw *> (Join-Path $staging 'private-native.log')
+          $native = $LASTEXITCODE
+          & $python -I -B tests/windows_opt_in_denoise_receipt.py --raw $raw --export (Join-Path $out 'windows-denoise-receipt.json') --native-rc $native
+          if ($LASTEXITCODE -ne 0 -or $native -ne 0) { throw 'No complete frozen native comparison; see typed receipt if available.' }
+
+      - name: Retain only one bounded typed receipt
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: windows-opt-in-denoise-${{ github.run_id }}
-          path: artifacts/windows-opt-in-denoise/report.json
+          name: windows-owned-opt-in-denoise-${{ github.run_id }}
+          path: owned-denoise-evidence/windows-denoise-receipt.json
           if-no-files-found: warn
           retention-days: 3

@@ -61,10 +61,19 @@ def capability(binary, windows):
         require("--enable-gpl" not in build and "--enable-nonfree" not in build, "not expected LGPL build")
         require("9.0.2-36-g6882969ce9" in run(binary, ["-version"], "version").decode().splitlines()[0],
                 "FFmpeg version mismatch")
-    f = run(binary, ["-hide_banner", "-filters"], "filters").decode()
-    require(re.search(r"(?m)^\s*[TSC.]{3}\s+atadenoise\s+V->V\b", f), "pinned atadenoise unavailable")
+    f = run(binary, ["-hide_banner", "-filters"], "filters").decode().replace("\r\n", "\n")
+    # The locked BtbN FFmpeg prints timeline/thread flags only; older builds also
+    # printed the command-column flag. The semantic help + actual graph are the gate.
+    require(re.search(r"(?m)^[ 	]*[T.][S.][C.]?[ 	]+atadenoise[ 	]+V->V(?:[ 	]|$)", f),
+            "pinned atadenoise unavailable")
+    h = run(binary, ["-hide_banner", "-h", "filter=atadenoise"], "atadenoise help").decode().replace("\r\n", "\n")
+    require(re.search(r"(?m)^Filter atadenoise[ 	]*$", h)
+            and all(re.search(r"(?m)^[ 	]+" + name + r"[ 	]+<" + kind + r">", h)
+                    for name, kind in (("0a", "float"), ("0b", "float"), ("s", "int"), ("p", "flags"))),
+            "pinned atadenoise does not expose required options")
     ff(binary, ["-f", "lavfi", "-i", "testsrc2=s=64x64:r=24:d=0.5",
-                "-vf", FILTER, "-f", "null", "-"], "frozen filter smoke")
+                "-vf", FILTER + ",scale=1280:720:flags=lanczos,setsar=1",
+                "-frames:v", "12", "-f", "null", "-"], "frozen filter smoke")
 
 
 GLYPHS = ("01110/11011/00011/00110/01100/11000/11111",
