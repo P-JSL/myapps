@@ -156,6 +156,12 @@ def main():
         extension, ext_id = r2.validate_extension_release(a.extension, "1.20.6")
         playwright_root = r2.trusted_dir(a.playwright_root)
         ffmpeg, ffprobe = ffmpeg_identity(bundle)
+        seed_tool = r2.trusted_dir(stage / "owned-seed-tool")
+
+        def seed_builder(output, smoke):
+            r2.bounded_cmd(["node", r2.HERE / "owned-seed.mjs", seed_tool,
+                            "tiny" if smoke else "full", output], 150)
+
         summary["desktopRuntime"] = desktop_id
         summary["extensionTreeSha256"] = ext_id["packageTreeSha256"]
         summary["extensionOfficialArchiveSha256"] = ext_id["officialArchiveSha256"]
@@ -170,8 +176,11 @@ def main():
         # Catch UI/transport mistakes before allocating the >2 GB fixture.
         tiny = Path(tempfile.mkdtemp(prefix="owned-ui-preflight-", dir=stage))
         checkpoint("generate_tiny_owned_hls")
-        tiny_dir, tiny_manifest, tiny_info = r2.make_fixture(tiny, ffmpeg, ffprobe, r2.PILOT_VIDEO_MIN, True)
+        tiny_dir, tiny_manifest, tiny_info = r2.make_fixture(tiny, ffmpeg, ffprobe, r2.PILOT_VIDEO_MIN, True,
+                                                               seed_builder=seed_builder)
+        checkpoint("probe_tiny_owned_hls")
         tiny_probe = r2.probe_media(ffprobe, tiny_dir / "index.m3u8")
+        checkpoint("decode_tiny_owned_hls")
         tiny_decoded = r2.stream_sig(ffmpeg, tiny_dir / "index.m3u8", 100)
         summary["preflightClientsPassed"] = []
         with r2.LocalOrigin(tiny_dir, tiny_manifest, tiny_info, delay_ms=0, verify_served_digests=True) as host:
@@ -182,7 +191,9 @@ def main():
                 summary["preflightClientsPassed"].append(product)
         work = Path(tempfile.mkdtemp(prefix="owned-fixture-", dir=stage))
         checkpoint("generate_owned_hls")
-        folder, playlist, info = r2.make_fixture(work, ffmpeg, ffprobe, MIN_BYTES, False)
+        folder, playlist, info = r2.make_fixture(work, ffmpeg, ffprobe, MIN_BYTES, False,
+                                                seed_builder=seed_builder)
+        checkpoint("verify_owned_source_identity")
         summary["source"] = fixture_identity(info, playlist)
         checkpoint("source_media_baseline")
         source_probe = r2.probe_media(ffprobe, folder / "index.m3u8")
@@ -207,8 +218,11 @@ def main():
         summary["status"] = "compatibility_smoke_pass"
         checkpoint("done")
     except Exception as error:
-        # Public output contains only fixed phase names and error classes.
+        # Public output contains only fixed phase/substep names and error classes.
         summary["exceptionClass"] = type(error).__name__
+        if isinstance(error, r2.FixturePrepError):
+            summary["fixtureFailureStep"] = error.step
+            summary["fixtureFailureClass"] = type(error.__cause__).__name__
         print(f"Owned Windows shipping pilot blocked in {summary['phase']} ({summary['exceptionClass']}).",
               file=sys.stderr, flush=True)
         checkpoint(summary["phase"])

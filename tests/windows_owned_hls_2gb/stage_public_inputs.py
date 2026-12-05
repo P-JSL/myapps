@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import base64
 import hashlib
 import json
 from pathlib import Path, PurePosixPath
@@ -27,7 +28,17 @@ INPUTS = (
      "d8dacea311e46907ed223eac50b3a08fa778c9f17b3a9193613af33f40a7b324", 8_000_000),
     ("playwright.tgz", "https://registry.npmjs.org/playwright-core/-/playwright-core-1.64.1.tgz",
      "3af03703c967c95037454f2283f709d53ce804a4776d4219d319f5bbcc2a0185", 20_000_000),
+    ("ffmpeg-core.tgz", "https://registry.npmjs.org/@ffmpeg/core/-/core-0.12.10.tgz",
+     "d00089ce82e1bdf637ddbe42e0c3d41a1ba8cf4c9e825e7fa4d0bb970e844bd4", 21_000_000),
 )
+
+SEED_INPUTS = {
+    "dist/esm/ffmpeg-core.js": ("ffmpeg-core.mjs", 111_804,
+        "67a48f11645f85439f3fde4f2119042c16b374b910206b7a7a24f342e28dcae3"),
+    "dist/esm/ffmpeg-core.wasm": ("ffmpeg-core.wasm", 32_232_419,
+        "9f57947a5bd530d8f00c5b3f2cb2a3492faa7e5d823315342d6a8656d0a6b7b7"),
+}
+SEED_NPM_INTEGRITY = "dzNplnn2Nxle2c2i2rrDhqcB19q9cglCkWnoMTDN9Q9l3PvdjZWd1HfSPjCNWc/p8Q3CT+Es9fWOR0UhAeYQZA=="
 
 
 def permitted_origin(url):
@@ -124,6 +135,38 @@ def extract_tool(archive, dest):
              "Unexpected verified npm package identity.")
 
 
+def extract_seed_tool(archive, dest):
+    # Same dependency/lock as the extension but only the test runs it as a seed producer.
+    with archive.open("rb") as handle:
+        lock_hash = base64.b64encode(hashlib.file_digest(handle, "sha512").digest()).decode("ascii")
+    r2.check(lock_hash == SEED_NPM_INTEGRITY, "Fixture tool does not match the npm integrity lock.")
+    dest.mkdir()
+    locked_members = set()
+    total = 0
+    manifest = None
+    with tarfile.open(archive, "r:gz") as package:
+        for member in package:
+            rel = relative_name(member.name, "package").as_posix()
+            total += member.size
+            r2.check(member.isfile() and rel not in locked_members and len(locked_members) < 5
+                     and total <= 65_000_000, "Unexpected fixture tool archive shape.")
+            locked_members.add(rel)
+            if rel == "package.json":
+                r2.check(0 < member.size <= 8192, "Invalid fixture tool manifest size.")
+                with package.extractfile(member) as source:
+                    manifest = json.load(source)
+            elif rel in SEED_INPUTS:
+                name, size, digest = SEED_INPUTS[rel]
+                r2.check(member.size == size, "Wrong fixture tool member size.")
+                with package.extractfile(member) as source:
+                    copy_member(source, dest / name, size)
+                r2.check(r2.sha_file(dest / name) == digest, "Wrong fixture tool member SHA-256.")
+    r2.check(locked_members == {*SEED_INPUTS, "package.json", "dist/umd/ffmpeg-core.js",
+                               "dist/umd/ffmpeg-core.wasm"}, "Incomplete or unexpected fixture tool members.")
+    r2.check(isinstance(manifest, dict) and manifest.get("name") == "@ffmpeg/core"
+             and manifest.get("version") == "0.12.10", "Unexpected fixture tool package identity.")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--stage", type=Path, required=True)
@@ -141,6 +184,7 @@ def main():
                 "my-video-app-missav", 8_500_000, 80)),
             (INPUTS[2], "playwright_package", lambda archive: extract_tool(
                 archive, stage / "playwright" / "node_modules" / "playwright-core")),
+            (INPUTS[3], "owned_seed_wasm_package", lambda archive: extract_seed_tool(archive, stage / "owned-seed-tool")),
         ):
             archive = fetch_file(stage, *item)
             unpack(archive)

@@ -2,7 +2,7 @@ name: Verify Windows owned HLS shipping storage above 2 GB
 
 on:
   push:
-    branches: [codex/windows-pilot-owned-hls-2gb]
+    branches: [codex/windows-pilot-owned-hls-2gb-fixture]
     paths:
       - .github/workflows/verify-windows-owned-hls-2gb.yml
       - 'tests/windows_owned_hls_2gb/**'
@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   shipping-windows-smoke:
-    if: github.repository == 'P-JSL/myapps' && github.ref == 'refs/heads/codex/windows-pilot-owned-hls-2gb'
+    if: github.repository == 'P-JSL/myapps' && github.ref == 'refs/heads/codex/windows-pilot-owned-hls-2gb-fixture'
     runs-on: windows-2025
     timeout-minutes: 40
     env:
@@ -37,9 +37,9 @@ jobs:
           persist-credentials: false
           sparse-checkout: tests/windows_owned_hls_2gb
 
-      - name: Allow only exact test-only additions on the frozen base
+      - name: Allow only the six reviewed fixture-test changes
         run: |
-          $base = '648e5e43430c545c90a4602f3f4acff8bbc36ae8'
+          $base = '75a3a18b0dd4836a18e1a5bbc4c21c68032ae72b'
           $head = git rev-parse HEAD
           if ($LASTEXITCODE -ne 0 -or $head -ne $env:GITHUB_SHA) { throw 'Unexpected checked out head.' }
           $parents = (git show -s --format='%P' HEAD) -split ' '
@@ -52,13 +52,13 @@ jobs:
             '.github/workflows/verify-windows-owned-hls-2gb.yml',
             'tests/windows_owned_hls_2gb/README.md',
             'tests/windows_owned_hls_2gb/bench_owned_hls.py',
-            'tests/windows_owned_hls_2gb/extension-driver.mjs',
             'tests/windows_owned_hls_2gb/pilot.py',
             'tests/windows_owned_hls_2gb/stage_public_inputs.py'
           )
-          $expected = @($expectedPaths | ForEach-Object { "A" + [char]9 + $_ })
+          $expected = @($expectedPaths | ForEach-Object { "M" + [char]9 + $_ })
+          $expected += "A" + [char]9 + 'tests/windows_owned_hls_2gb/owned-seed.mjs'
           if ($actual.Length -ne $expected.Length -or (Compare-Object $actual $expected)) {
-            throw 'Only the enumerated test-only additions are permitted.'
+            throw 'Only the enumerated fixture-test changes are permitted.'
           }
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020

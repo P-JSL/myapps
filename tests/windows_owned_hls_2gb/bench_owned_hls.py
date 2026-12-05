@@ -231,53 +231,88 @@ def packet_payload(ffprobe, file):
     return sum(int(line.split(",", 1)[0]) for line in rows.splitlines() if line.split(",", 1)[0].isdigit())
 
 
-def make_fixture(work, ffmpeg, ffprobe, min_bytes, smoke, encoder=None):
-    folder = work / "fixture"
-    folder.mkdir()
-    seed = folder / "seed.mp4"
-    encoder_table = bounded_cmd([ffmpeg, "-hide_banner", "-encoders"], 20)
-    encoder = encoder or next((e for e in ("libopenh264", "libx264") if re.search(r"\b"+e+r"\b", encoder_table)), None)
-    check(encoder in ("libopenh264", "libx264") and re.search(r"\b"+encoder+r"\b", encoder_table),
-          "Need a previously installed FFmpeg with a usable H.264 encoder (libopenh264 or libx264).")
+class FixturePrepError(RuntimeError):
+    """Fixed synthetic fixture phase, safe to put in the pilot report."""
+    def __init__(self, step):
+        self.step = step
+        super().__init__(f"Owned fixture preparation blocked at {step}.")
+
+
+@contextmanager
+def fixture_step(step):
+    try:
+        yield
+    except (RuntimeError, OSError, ValueError, subprocess.TimeoutExpired) as cause:
+        raise FixturePrepError(step) from cause
+
+
+def make_fixture(work, ffmpeg, ffprobe, min_bytes, smoke, encoder=None, *, seed_builder=None):
     width, height = (320, 180) if smoke else (1280, 720)
     seconds = 8
-    noise = ",noise=alls=22:allf=t+u:all_seed=1234"
-    preset = ["-preset", "ultrafast", "-sc_threshold", "0"] if encoder == "libx264" else []
-    bounded_cmd([ffmpeg, "-v", "error", "-nostdin", "-filter_threads", "2", "-f", "lavfi", "-i",
-                 f"testsrc2=size={width}x{height}:rate=24{noise}", "-f", "lavfi", "-i",
-                 "sine=frequency=997:sample_rate=48000", "-t", seconds, "-map_metadata", "-1",
-                 "-c:v", encoder, "-b:v", "1500k" if smoke else "14M", "-threads", "2",
-                 "-pix_fmt", "yuv420p", "-g", "48", *preset, "-c:a", "aac", "-b:a", "128k", "-n", seed], 150)
-    seed_size = packet_payload(ffprobe, seed)
-    check(seed_size > 0, "FFprobe returned no encoded fixture payload.")
-    loops = max(2, math.ceil(min_bytes * 1.12 / seed_size))
-    check(loops * seconds <= (900 if smoke else 7200),
-          "Encoded rate is too low for a bounded fixture; choose a suitable FFmpeg encoder/configuration.")
+    with fixture_step("owned_directory"):
+        folder = work / "fixture"
+        folder.mkdir()
+        seed = folder / "seed.mp4"
+    if seed_builder is not None:
+        with fixture_step("locked_wasm_seed"):
+            check(encoder is None, "Choose exactly one owned seed producer.")
+            seed_builder(seed, smoke)
+            check(regular(seed) and 0 < seed.stat().st_size <= 24 * BLOCK, "Owned seed exceeds bounds.")
+            encoder = "libx264-wasm-0.12.10"
+    else:
+        with fixture_step("native_encoder_inventory"):
+            encoder_table = bounded_cmd([ffmpeg, "-hide_banner", "-encoders"], 20)
+            encoder = encoder or next((e for e in ("libopenh264", "libx264")
+                                       if re.search(r"\b"+e+r"\b", encoder_table)), None)
+            check(encoder in ("libopenh264", "libx264") and re.search(r"\b"+encoder+r"\b", encoder_table),
+                  "Need a previously installed FFmpeg with a usable H.264 encoder (libopenh264 or libx264).")
+        with fixture_step("native_seed_encode"):
+            noise = ",noise=alls=22:allf=t+u:all_seed=1234"
+            preset = ["-preset", "ultrafast", "-sc_threshold", "0"] if encoder == "libx264" else []
+            bounded_cmd([ffmpeg, "-v", "error", "-nostdin", "-filter_threads", "2", "-f", "lavfi", "-i",
+                         f"testsrc2=size={width}x{height}:rate=24{noise}", "-f", "lavfi", "-i",
+                         "sine=frequency=997:sample_rate=48000", "-t", seconds, "-map_metadata", "-1",
+                         "-c:v", encoder, "-b:v", "1500k" if smoke else "14M", "-threads", "2",
+                         "-pix_fmt", "yuv420p", "-g", "48", *preset, "-c:a", "aac", "-b:a", "128k", "-n", seed], 150)
+    with fixture_step("seed_media_probe"):
+        if seed_builder is not None:
+            probe = probe_media(ffprobe, seed)
+            check(probe["video"] == ["h264", width, height] and probe["audio"] == ["aac", "48000", 1]
+                  and abs(probe["duration"] - seconds) <= .10, "Owned seed media identity differs.")
+        seed_size = packet_payload(ffprobe, seed)
+        check(seed_size > 0, "FFprobe returned no encoded fixture payload.")
+        loops = max(2, math.ceil(min_bytes * 1.12 / seed_size))
+        check(loops * seconds <= (900 if smoke else 7200),
+              "Encoded rate is too low for a bounded fixture; choose a suitable FFmpeg encoder/configuration.")
     playlist = folder / "index.m3u8"
-    bounded_cmd([ffmpeg, "-v", "error", "-nostdin", "-stream_loop", loops - 1, "-i", seed, "-map",
-                 "0:v:0", "-map", "0:a:0", "-c", "copy", "-f", "hls", "-hls_time", "4", "-hls_list_size",
-                 "0", "-hls_playlist_type", "vod", "-hls_flags", "independent_segments+temp_file",
-                 "-hls_segment_filename", "s%06d.ts", "-n", "index.m3u8"], 240 if smoke else 720, cwd=folder)
-    body = playlist.read_bytes()
-    check(len(body) < MAX_MANIFEST and body.startswith(b"#EXTM3U\n") and b"#EXT-X-ENDLIST\n" in body and
-          not re.search(rb"#EXT-X-(?:KEY|SESSION-KEY|MAP|BYTERANGE)", body), "Fixture is not bounded, unencrypted VOD.")
-    entries = []
-    for line in body.decode("ascii").splitlines():
-        if line and not line.startswith("#"):
-            check(SEGMENT.fullmatch(line), "Unexpected media path in fixture playlist.")
-            p = folder / line
-            check(regular(p) and int(line[1:7]) == len(entries), "Bad segment order or unsafe file.")
-            size = p.stat().st_size
-            check(size > 0 and size % 188 == 0, "Expected positive whole MPEG-TS packets.")
-            entries.append({"name": line, "bytes": size, "sha256": sha_file(p)})
-    total = sum(x["bytes"] for x in entries)
-    check(len(entries) >= 3 and total >= min_bytes, "Fixture below length guard.")
-    info = {"profile": "owned-generic-hls-v1", "qualificationEligible": not smoke, "segments": entries,
-            "servedAssetBytes": total, "plannedEncodedSeedBytes": seed_size * loops,
-            "encoder": encoder, "repetitions": loops, "ffmpegSha256": sha_file(ffmpeg),
-            "playlistSha256": hashlib.sha256(body).hexdigest(), "video": [width, height], "minimumSavedBytes": min_bytes}
-    write_json(work / "fixture-manifest.json", info)
-    return folder, body, info
+    with fixture_step("native_hls_stream_copy"):
+        bounded_cmd([ffmpeg, "-v", "error", "-nostdin", "-stream_loop", loops - 1, "-i", seed, "-map",
+                     "0:v:0", "-map", "0:a:0", "-c", "copy", "-f", "hls", "-hls_time", "4", "-hls_list_size",
+                     "0", "-hls_playlist_type", "vod", "-hls_flags", "independent_segments+temp_file",
+                     "-hls_segment_filename", "s%06d.ts", "-n", "index.m3u8"], 240 if smoke else 720, cwd=folder)
+    with fixture_step("playlist_and_segment_identity"):
+        body = playlist.read_bytes()
+        check(len(body) < MAX_MANIFEST and body.startswith(b"#EXTM3U\n") and b"#EXT-X-ENDLIST\n" in body and
+              not re.search(rb"#EXT-X-(?:KEY|SESSION-KEY|MAP|BYTERANGE)", body), "Fixture is not bounded, unencrypted VOD.")
+        entries = []
+        for line in body.decode("ascii").splitlines():
+            if line and not line.startswith("#"):
+                check(SEGMENT.fullmatch(line), "Unexpected media path in fixture playlist.")
+                p = folder / line
+                check(regular(p) and int(line[1:7]) == len(entries), "Bad segment order or unsafe file.")
+                size = p.stat().st_size
+                check(size > 0 and size % 188 == 0, "Expected positive whole MPEG-TS packets.")
+                entries.append({"name": line, "bytes": size, "sha256": sha_file(p)})
+        total = sum(x["bytes"] for x in entries)
+        check(len(entries) >= 3 and total >= min_bytes, "Fixture below length guard.")
+        if seed_builder is not None:
+            check(len({x["sha256"] for x in entries}) == len(entries), "Owned segment bytes are not distinct.")
+        info = {"profile": "owned-generic-hls-v1", "qualificationEligible": not smoke, "segments": entries,
+                "servedAssetBytes": total, "plannedEncodedSeedBytes": seed_size * loops,
+                "encoder": encoder, "repetitions": loops, "ffmpegSha256": sha_file(ffmpeg),
+                "playlistSha256": hashlib.sha256(body).hexdigest(), "video": [width, height], "minimumSavedBytes": min_bytes}
+        write_json(work / "fixture-manifest.json", info)
+        return folder, body, info
 
 
 @dataclass
