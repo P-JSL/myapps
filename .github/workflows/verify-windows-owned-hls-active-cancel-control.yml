@@ -1,0 +1,85 @@
+name: Myapps Windows owned active transfer cancellation control
+on:
+  push:
+    branches: [codex/windows-owned-hls-active-cancel-control]
+    paths:
+      - .github/workflows/verify-windows-owned-hls-active-cancel-control.yml
+      - 'tests/windows_owned_hls_2gb/**'
+permissions:
+  contents: read
+concurrency:
+  group: windows-owned-hls-active-cancel-control
+  cancel-in-progress: false
+jobs:
+  shipping-active-cancel:
+    if: github.repository == 'P-JSL/myapps' && github.ref == 'refs/heads/codex/windows-owned-hls-active-cancel-control'
+    runs-on: windows-2025
+    timeout-minutes: 23
+    env:
+      PYTHONUTF8: '1'
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Preserve exact checkout bytes
+        run: |
+          git config --global core.autocrlf false
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+          sparse-checkout: tests/windows_owned_hls_2gb
+      - name: Require one test-only child of the successful shipping smoke
+        run: |
+          $base = 'cee3b63eaedc37551f43f297f47cfeb25abb320f'
+          $head = git rev-parse HEAD
+          if ($LASTEXITCODE -ne 0 -or $head -ne $env:GITHUB_SHA) { throw 'Unexpected checkout SHA.' }
+          $parents = @((git show -s --format='%P' HEAD) -split ' ')
+          if ($LASTEXITCODE -ne 0 -or $parents.Length -ne 1 -or $parents[0] -ne $base) { throw 'One exact parent required.' }
+          $actual = @(git -c core.quotepath=false diff --name-status --no-renames $base HEAD)
+          if ($LASTEXITCODE -ne 0) { throw 'Exact source diff is unavailable.' }
+          $paths = @(
+            '.github/workflows/verify-windows-owned-hls-active-cancel-control.yml',
+            'tests/windows_owned_hls_2gb/ACTIVE-CANCEL-REVIEW.md',
+            'tests/windows_owned_hls_2gb/active_cancel_witness.py',
+            'tests/windows_owned_hls_2gb/native_active_cancel_control.py',
+            'tests/windows_owned_hls_2gb/test_active_cancel_control.py',
+            'tests/windows_owned_hls_2gb/windows_cancel_native.py'
+          )
+          $expected = @($paths | ForEach-Object { "A" + [char]9 + $_ })
+          if ($actual.Length -ne $expected.Length -or (Compare-Object $actual $expected)) { throw 'Only six added review files are allowed.' }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - name: Stage only the pinned shipping desktop and synthetic encoder
+        timeout-minutes: 10
+        run: |
+          $stage = Join-Path $env:RUNNER_TEMP "myapps-owned-cancel-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
+          $output = Join-Path $env:GITHUB_WORKSPACE 'owned-cancel-evidence'
+          if ((Test-Path -LiteralPath $stage) -or (Test-Path -LiteralPath $output)) { throw 'Expected fresh directories.' }
+          New-Item -ItemType Directory $stage,$output -ErrorAction Stop | Out-Null
+          $report = Join-Path $output 'active-cancel.json'
+          Add-Content -LiteralPath $env:GITHUB_ENV -Value "OWNED_CANCEL_STAGE=$stage" -Encoding utf8
+          Add-Content -LiteralPath $env:GITHUB_ENV -Value "OWNED_CANCEL_REPORT=$report" -Encoding utf8
+          python -I -B tests/windows_owned_hls_2gb/native_active_cancel_control.py stage --stage $stage
+          if ($LASTEXITCODE -ne 0) {
+            '{"schema":"native-owned-active-cancel-control-v1","status":"blocked","phase":"stage_public_desktop_seed","candidateUsed":false,"performanceQualified":false,"noUserMedia":true}' | Set-Content -LiteralPath $report -Encoding utf8
+            exit 1
+          }
+      - name: Observe active source bytes and one real shipped-app Cancel click
+        timeout-minutes: 10
+        run: |
+          $stage = $env:OWNED_CANCEL_STAGE
+          $bundled = Join-Path $stage 'desktop/runtime/python/python.exe'
+          & $bundled -I -B tests/windows_owned_hls_2gb/native_active_cancel_control.py control --stage $stage --report $env:OWNED_CANCEL_REPORT
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Keep only redacted numeric and hashed evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: owned-windows-active-cancel-control-${{ github.run_id }}
+          path: owned-cancel-evidence/active-cancel.json
+          if-no-files-found: warn
+          retention-days: 3
+
