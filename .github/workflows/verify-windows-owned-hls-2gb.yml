@@ -1,0 +1,121 @@
+name: Verify Windows owned HLS shipping storage above 2 GB
+
+on:
+  push:
+    branches: [codex/windows-pilot-owned-hls-2gb]
+    paths:
+      - .github/workflows/verify-windows-owned-hls-2gb.yml
+      - 'tests/windows_owned_hls_2gb/**'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-owned-hls-shipping-smoke
+  cancel-in-progress: false
+
+jobs:
+  shipping-windows-smoke:
+    if: github.repository == 'P-JSL/myapps' && github.ref == 'refs/heads/codex/windows-pilot-owned-hls-2gb'
+    runs-on: windows-2025
+    timeout-minutes: 40
+    env:
+      PYTHONUTF8: '1'
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Preserve exact review source bytes
+        run: |
+          git config --global core.autocrlf false
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+          sparse-checkout: tests/windows_owned_hls_2gb
+
+      - name: Allow only exact test-only additions on the frozen base
+        run: |
+          $base = '648e5e43430c545c90a4602f3f4acff8bbc36ae8'
+          $head = git rev-parse HEAD
+          if ($LASTEXITCODE -ne 0 -or $head -ne $env:GITHUB_SHA) { throw 'Unexpected checked out head.' }
+          $parents = (git show -s --format='%P' HEAD) -split ' '
+          if ($LASTEXITCODE -ne 0 -or $parents.Length -ne 1 -or $parents[0] -ne $base) {
+            throw 'Pilot must be one child of the frozen source base.'
+          }
+          $actual = @(git -c core.quotepath=false diff --name-status --no-renames $base HEAD)
+          if ($LASTEXITCODE -ne 0) { throw 'Could not enumerate the exact source diff.' }
+          $expectedPaths = @(
+            '.github/workflows/verify-windows-owned-hls-2gb.yml',
+            'tests/windows_owned_hls_2gb/README.md',
+            'tests/windows_owned_hls_2gb/bench_owned_hls.py',
+            'tests/windows_owned_hls_2gb/extension-driver.mjs',
+            'tests/windows_owned_hls_2gb/pilot.py',
+            'tests/windows_owned_hls_2gb/stage_public_inputs.py'
+          )
+          $expected = @($expectedPaths | ForEach-Object { "A" + [char]9 + $_ })
+          if ($actual.Length -ne $expected.Length -or (Compare-Object $actual $expected)) {
+            throw 'Only the enumerated test-only additions are permitted.'
+          }
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+
+      - name: Check effective capacity and prepare exact public tools
+        timeout-minutes: 10
+        run: |
+          $study = Join-Path $env:RUNNER_TEMP "myapps-owned-hls-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
+          if (Test-Path -LiteralPath $study) { throw 'Refusing to reuse an existing test directory.' }
+          Add-Content -LiteralPath $env:GITHUB_ENV -Value "OWNED_HLS_STAGE=$study" -Encoding utf8
+          $output = Join-Path $env:GITHUB_WORKSPACE 'owned-pilot-evidence'
+          New-Item -ItemType Directory $output -ErrorAction Stop | Out-Null
+          Add-Content -LiteralPath $env:GITHUB_ENV -Value "OWNED_HLS_REPORT=$output\shipping-pilot.json" -Encoding utf8
+          $report = Join-Path $output 'shipping-pilot.json'
+          $phase = 'disk_before_setup'
+          $free = $null
+          try {
+            $drive = [IO.DriveInfo]::new([IO.Path]::GetPathRoot($study))
+            $free = [long]$drive.AvailableFreeSpace
+            if ($free -lt 12GB) { throw 'Insufficient actual Windows runner disk headroom.' }
+            $phase = 'desktop_extension_package_setup'
+            New-Item -ItemType Directory $study -ErrorAction Stop | Out-Null
+            python -I -B tests/windows_owned_hls_2gb/stage_public_inputs.py --stage $study
+            if ($LASTEXITCODE -ne 0) { throw 'Pinned input staging failed.' }
+            $phase = 'pinned_browser_install'
+            $env:PLAYWRIGHT_BROWSERS_PATH = Join-Path $study 'playwright-browsers'
+            Add-Content -LiteralPath $env:GITHUB_ENV -Value "PLAYWRIGHT_BROWSERS_PATH=$env:PLAYWRIGHT_BROWSERS_PATH" -Encoding utf8
+            $cli = Join-Path $study 'playwright/node_modules/playwright-core/cli.js'
+            node $cli install chromium --no-shell
+            if ($LASTEXITCODE -ne 0) { throw 'Pinned browser installation failed.' }
+          } catch {
+            @{schema='owned-windows-hls-shipping-pilot-v1'; phase=$phase; status='blocked';
+              originDelayMs=0; candidateUsed=$false; performanceQualified=$false;
+              qualityImprovementMeasured=$false; noUserMedia=$true; runs=@();
+              freeBytesBeforeSetup=$free; minFreeBytesBeforeSetup=12GB} |
+              ConvertTo-Json | Set-Content -LiteralPath $report -Encoding utf8
+            throw "Windows owned HLS shipping pilot blocked in $phase."
+          }
+
+      - name: One native desktop save and one installed extension save (0 ms)
+        timeout-minutes: 28
+        run: |
+          $stage = $env:OWNED_HLS_STAGE
+          $desktop = Join-Path $stage 'desktop'
+          $extension = Join-Path $stage 'extension'
+          $tool = Join-Path $stage 'playwright'
+          $python = Join-Path $desktop 'runtime/python/python.exe'
+          & $python -I -B tests/windows_owned_hls_2gb/pilot.py --stage $stage --desktop $desktop --extension $extension --playwright-root $tool --report $env:OWNED_HLS_REPORT
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Keep only fixed diagnostics and numeric/hash results
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: windows-owned-hls-shipping-smoke-${{ github.run_id }}
+          path: owned-pilot-evidence/shipping-pilot.json
+          if-no-files-found: warn
+          retention-days: 3
