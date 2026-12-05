@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""One closed Windows desktop owned HLS qualifier with two separate delay strata."""
+"""One proof-bound Windows desktop owned HLS zero-delay timing diagnostic."""
 from __future__ import annotations
 
 import argparse
@@ -23,7 +23,8 @@ from paired_provenance import (
     LOCK_BLOB, RUNTIME_TREE, inputs, r2, unique_json,
 )
 from paired_protocol import EvidenceError, need
-from paired_desktop_qualifier import ADMITTED_SHA, PLAN_ID
+from paired_desktop_qualifier import ADMITTED_SHA
+from paired_desktop_0ms_telemetry import PLAN_ID
 
 CANDIDATE_TREE = "1823d4d9cc6082a2165c15d63b940f4c17399c07"
 CANDIDATE_PACKAGE_TREE = "3ba9758c15097b3d3130d63ae5691742207fa7f574ef931901cf7f468b6f8cb6"
@@ -44,16 +45,20 @@ CANDIDATE_SOURCE_BLOBS = {
 CLEAN_OLD = rb"(?:\.part(?:-Frag\d+)?)?(?:\.ytdl)?"
 CLEAN_NEW = rb"(?:\.part(?:-Frag\d+(?:\.part)?)?)?(?:\.ytdl)?"
 REPO = "P-JSL/myapps"
-BRANCH = "codex/windows-owned-hls-desktop-closed-qualifier"
+BRANCH = "codex/windows-owned-hls-desktop-0ms-telemetry"
 PROOF_JOB = "one-native-desktop-qualifier"
-ADMISSION_SCHEMA = "myapps-owned-windows-desktop-pair-admission-v1"
-SCHEMA = "myapps-owned-windows-desktop-closed-qualifier-v1"
-PROOF_SCHEMA = "myapps-owned-desktop-cancel-proof-receipt-v2"
+SCHEMA = "myapps-owned-windows-desktop-0ms-telemetry-v1"
+PROOF_SCHEMA = "myapps-owned-desktop-cancel-proof-receipt-0ms-telemetry-v1"
 POSITIVE_ADMISSION = {
     "runId": 47500765527, "artifactId": 15925250536,
     "headSha": "8edcf1b873403167775d758d63c5beb0f5fb2f28", "artifactArchiveSha256": ADMITTED_SHA,
 }
-MAX_REPORT_BYTES = 98_304
+QUALIFIER_PARENT = {
+    "runId": 47502561427, "artifactId": 15926109144,
+    "headSha": "0e120d669f141f7ca04486c8008798a9c93cc69b",
+    "artifactArchiveSha256": "e1a61cc02c34036d20aeb45b67bb83d37bf8ab128ef243f1952c9ea527e634d4",
+}
+MAX_REPORT_BYTES = 16_384
 PROOF_TOKEN_ENV = "MYAPPS_CANCEL_PROOF_TOKEN"
 ADMISSION_LOCK_SHA256 = "12dee488d52d7f0bed7c9abebc5df88f9d6219da87ffbde8c9c877c7c49db540"
 CANCEL_BRANCH = "codex/windows-owned-hls-matched-cancel-diagnostic"
@@ -217,7 +222,7 @@ def same_job_receipt_path(path, alloc):
     need(os.environ.get("GITHUB_JOB") == PROOF_JOB and Path(runner_temp).is_absolute(),
          "invalid_cancel_proof_job_scope")
     root = r2.trusted_dir(Path(runner_temp))
-    expected = root / f"myapps-owned-desktop-qualifier-proof-{alloc['runId']}-{alloc['attempt']}.json"
+    expected = root / f"myapps-owned-desktop-0ms-telemetry-proof-{alloc['runId']}-{alloc['attempt']}.json"
     need(path.absolute() == expected, "noncanonical_cancel_proof_receipt_path")
     return expected
 
@@ -225,7 +230,8 @@ def same_job_receipt_path(path, alloc):
 def receipt_bytes(alloc, verified_proof):
     return (json.dumps({"schema": PROOF_SCHEMA, "job": PROOF_JOB, "allocation": alloc,
                         "admissionLockSha256": ADMISSION_LOCK_SHA256, "cancelProof": verified_proof,
-                        "directPositiveAdmissionParent": POSITIVE_ADMISSION, "qualificationPlan": PLAN_ID},
+                        "directPositiveAdmissionParent": POSITIVE_ADMISSION,
+                        "knownCompletedQualifier": QUALIFIER_PARENT, "diagnosticPlan": PLAN_ID},
                        sort_keys=True, separators=(",", ":"), allow_nan=False) + "\n").encode("ascii")
 
 
@@ -353,7 +359,8 @@ def allocation():
     env = os.environ
     need(env.get("GITHUB_ACTIONS") == "true" and env.get("GITHUB_REPOSITORY") == REPO
          and env.get("GITHUB_REF") == "refs/heads/" + BRANCH and env.get("GITHUB_EVENT_NAME") == "push"
-         and env.get("GITHUB_RUN_ATTEMPT") == "1", "unapproved_native_allocation")
+         and env.get("GITHUB_RUN_ATTEMPT") == "1" and env.get("RUNNER_ENVIRONMENT") == "github-hosted"
+         and env.get("RUNNER_OS") == "Windows" and env.get("RUNNER_ARCH") == "X64", "unapproved_native_allocation")
     need(re.fullmatch(r"[1-9][0-9]{0,15}", env.get("GITHUB_RUN_ID", "")) and hex_ok(SHA1, env.get("GITHUB_SHA")),
          "missing_actions_identity")
     need(re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(?:\.[0-9]+)?", platform.version()) and
@@ -365,7 +372,7 @@ def allocation():
     return {"runId": int(env["GITHUB_RUN_ID"]), "attempt": 1, "headSha": env["GITHUB_SHA"],
             "windowsBuild": platform.version(), "logicalCpus": os.cpu_count(), "cpuIdentifier": cpu,
             "imageVersion": image if re.fullmatch(r"[0-9.]{1,48}", image) else None,
-            "allFourteenArmsSameAllocation": True, "planId": PLAN_ID}
+            "bothArmsSameAllocation": True, "planId": PLAN_ID}
 
 
 def main():
@@ -382,21 +389,22 @@ def main():
     r2.trusted_dir(report.parent)
     temp = report.with_name(report.name + ".next")
     need(not os.path.lexists(report) and not os.path.lexists(temp), "report_path_already_exists")
-    summary = {"schema": SCHEMA, "status": "blocked", "launchClass": "owned-native-desktop-closed-qualifier",
+    summary = {"schema": SCHEMA, "status": "blocked", "launchClass": "owned-native-desktop-0ms-telemetry",
                "nativeDesktopOnly": True, "noUserMedia": True, "sourceProtectionDisabled": False,
                "performanceQualified": False, "productReleaseQualified": False,
-               "directPositiveAdmissionParent": POSITIVE_ADMISSION, "planId": PLAN_ID}
+               "directPositiveAdmissionParent": POSITIVE_ADMISSION, "knownCompletedQualifier": QUALIFIER_PARENT,
+               "planId": PLAN_ID}
     def checkpoint(phase, *, delay=None, pair=None, arm=None, validated=None):
         summary["phase"] = phase
         if validated is not None:
-            need(type(validated) is int and 0 <= validated <= 14, "wrong_progress_count")
+            need(type(validated) is int and 0 <= validated <= 2, "wrong_progress_count")
             summary["validatedArms"] = validated
         if arm is not None:
-            need(type(delay) is int and delay in (0, 130) and type(pair) is int and 1 <= pair <= 5
+            need(type(delay) is int and delay == 0 and type(pair) is int and pair == 1
                  and arm in ("A", "B"), "wrong_progress_arm")
             summary["currentArm"] = {"delayMs": delay, "pair": pair, "arm": arm}
         raw = (json.dumps(summary, indent=2, ensure_ascii=True, allow_nan=False) + "\n").encode("ascii")
-        need(0 < len(raw) <= MAX_REPORT_BYTES, "oversize_qualifier_report")
+        need(0 < len(raw) <= MAX_REPORT_BYTES, "oversize_telemetry_report")
         with temp.open("xb") as out:
             out.write(raw)
         os.replace(temp, report)
@@ -443,18 +451,17 @@ def main():
         candidate = zip_member_attestation(archive, CANDIDATE_MANIFEST, CANDIDATE_PACKAGE_TREE)
         summary["candidateArchive"] = {**candidate, "sourceCommit": CANDIDATE_GIT, "sourceTree": CANDIDATE_TREE,
                                        "engineBlob": CLEAN_ENGINE, "lockedRuntimeTreeSha256": RUNTIME_TREE}
-        from paired_desktop_qualifier import run
-        checkpoint("execute_closed_desktop_qualification_schedule")
+        from paired_desktop_0ms_telemetry import run
+        checkpoint("execute_one_predeclared_zero_delay_telemetry_pair")
         completed = run(staged, work, archive, candidate["actualArchiveSha256"],
                         stable_tree=STABLE_PACKAGE_TREE, candidate_tree=CANDIDATE_PACKAGE_TREE,
                         mark=checkpoint)
-        summary["qualification"] = completed
+        summary["diagnostic"] = completed
         del summary["currentArm"]
-        summary["status"] = ("complete_owned_desktop_minimum_and_screen"
-                             if completed["passesOwnedDesktopMinimumAndScreen"]
-                             else "complete_below_owned_desktop_gate")
-        # A complete but negative measurement is valid evidence, not a CI transport
-        # failure. Neither status is an extension, real-site, or product release gate.
+        summary["status"] = ("complete_owned_desktop_timing_diagnostic"
+                             if completed["timingAttributionAvailable"]
+                             else "complete_timing_attribution_unavailable")
+        # Missing observer fields do not alter wire/media checks, and are never a qualification.
         checkpoint("done")
         return 0
     except Exception as err:
@@ -464,7 +471,7 @@ def main():
             summary["failureCode"] = str(err)
         if isinstance(err, MetadataError):
             summary["failureTransport"] = err.evidence
-        print(f"Owned native desktop qualifier blocked in {summary['phase']} ({summary['failureClass']}).",
+        print(f"Owned native desktop timing diagnostic blocked in {summary['phase']} ({summary['failureClass']}).",
               file=sys.stderr, flush=True)
         checkpoint(summary["phase"])
         return 1

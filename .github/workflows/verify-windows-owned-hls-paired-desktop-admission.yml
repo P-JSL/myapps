@@ -1,7 +1,7 @@
-name: Myapps Windows owned HLS desktop closed qualifier
+name: Myapps Windows owned HLS desktop 0ms timing diagnostic
 on:
   push:
-    branches: [codex/windows-owned-hls-desktop-closed-qualifier]
+    branches: [codex/windows-owned-hls-desktop-0ms-telemetry]
     paths:
       - .github/workflows/verify-windows-owned-hls-paired-desktop-admission.yml
       - 'tests/windows_owned_hls_2gb/paired_desktop_admission/**'
@@ -13,9 +13,9 @@ concurrency:
   cancel-in-progress: false
 jobs:
   one-native-desktop-qualifier:
-    if: github.repository == 'P-JSL/myapps' && github.ref == 'refs/heads/codex/windows-owned-hls-desktop-closed-qualifier' && github.event_name == 'push' && github.run_attempt == 1
+    if: github.repository == 'P-JSL/myapps' && github.ref == 'refs/heads/codex/windows-owned-hls-desktop-0ms-telemetry' && github.event_name == 'push' && github.event.created == true && github.event.repository.private == false && github.run_attempt == 1
     runs-on: windows-2025
-    timeout-minutes: 145
+    timeout-minutes: 70
     env:
       PYTHONUTF8: '1'
     defaults:
@@ -32,39 +32,39 @@ jobs:
           fetch-depth: 2
           persist-credentials: false
           sparse-checkout: tests/windows_owned_hls_2gb
-      - name: Allow only exact closed-qualifier sources over the positive admission
+      - name: Allow only exact single-pair telemetry sources over the completed qualifier
         run: |
-          $base = '8edcf1b873403167775d758d63c5beb0f5fb2f28'
+          $base = '0e120d669f141f7ca04486c8008798a9c93cc69b'
           $head = git rev-parse HEAD
           if ($LASTEXITCODE -ne 0 -or $head -ne $env:GITHUB_SHA) { throw 'Unexpected checkout SHA.' }
           $parents = @((git show -s --format='%P' HEAD) -split ' ')
           if ($LASTEXITCODE -ne 0 -or $parents.Length -ne 1 -or $parents[0] -ne $base) {
-            throw 'Expected exactly one parent: the positive desktop admission.'
+            throw 'Expected exactly one parent: the completed desktop qualifier.'
           }
           $baseTree = git rev-parse "${base}^{tree}"
-          if ($LASTEXITCODE -ne 0 -or $baseTree -ne 'fb4226d588142495ed1d786cb307f0ef033a792e') {
-            throw 'Unexpected positive admission tree.'
+          if ($LASTEXITCODE -ne 0 -or $baseTree -ne '1ec04bd9635ea6759dec3a3ba21d593e17e9a354') {
+            throw 'Unexpected completed qualifier tree.'
           }
           $actual = @(git -c core.quotepath=false diff --name-status --no-renames $base HEAD)
-          if ($LASTEXITCODE -ne 0) { throw 'Expected exact qualifier diff.' }
+          if ($LASTEXITCODE -ne 0) { throw 'Expected exact telemetry test diff.' }
           $dir = 'tests/windows_owned_hls_2gb/paired_desktop_admission'
           $bridge = "$dir/desktop_admission_bridge.py"
-          $qualifier = "$dir/paired_desktop_qualifier.py"
+          $telemetry = "$dir/paired_desktop_0ms_telemetry.py"
           $expected = @(
             ("M" + [char]9 + '.github/workflows/verify-windows-owned-hls-paired-desktop-admission.yml'),
             ("M" + [char]9 + $bridge),
-            ("A" + [char]9 + $qualifier)
+            ("A" + [char]9 + $telemetry)
           )
           if ($actual.Length -ne $expected.Length -or (Compare-Object $actual $expected)) {
-            throw 'Only the two test modifications and one qualifier addition are permitted.'
+            throw 'Only the two test modifications and one telemetry addition are permitted.'
           }
           $bridgeBlob = git hash-object --no-filters $bridge
-          if ($LASTEXITCODE -ne 0 -or $bridgeBlob -ne 'df976cb3b8255523674aecdcdf062d35f600af1f') {
-            throw 'Unexpected qualifier bridge bytes.'
+          if ($LASTEXITCODE -ne 0 -or $bridgeBlob -ne '773069f101fd5344da17b1df60ec3da379149ab7') {
+            throw 'Unexpected telemetry bridge bytes.'
           }
-          $qualifierBlob = git hash-object --no-filters $qualifier
-          if ($LASTEXITCODE -ne 0 -or $qualifierBlob -ne '6ae409de2790b2541f9d8c1ae4a68fa9806a6ba5') {
-            throw 'Unexpected qualifier source bytes.'
+          $telemetryBlob = git hash-object --no-filters $telemetry
+          if ($LASTEXITCODE -ne 0 -or $telemetryBlob -ne 'bcaa88d83e806e318a715bfafdb994edc77e0bd9') {
+            throw 'Unexpected telemetry source bytes.'
           }
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
@@ -74,34 +74,34 @@ jobs:
         env:
           MYAPPS_CANCEL_PROOF_TOKEN: ${{ github.token }}
         run: |
-          $receipt = Join-Path $env:RUNNER_TEMP "myapps-owned-desktop-qualifier-proof-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT.json"
-          $out = Join-Path $env:GITHUB_WORKSPACE 'owned-qualifier-evidence'
+          $receipt = Join-Path $env:RUNNER_TEMP "myapps-owned-desktop-0ms-telemetry-proof-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT.json"
+          $out = Join-Path $env:GITHUB_WORKSPACE 'owned-0ms-telemetry-evidence'
           if ((Test-Path -LiteralPath $receipt) -or (Test-Path -LiteralPath $out)) { throw 'Expected fresh proof paths.' }
           New-Item -ItemType Directory $out -ErrorAction Stop | Out-Null
-          $report = Join-Path $out 'desktop-qualifier.json'
+          $report = Join-Path $out 'desktop-0ms-telemetry.json'
           try {
             python -I -B tests/windows_owned_hls_2gb/paired_desktop_admission/desktop_admission_bridge.py --prove-cancel-only --proof-receipt $receipt --report $report
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           } finally {
             Remove-Item Env:MYAPPS_CANCEL_PROOF_TOKEN -ErrorAction SilentlyContinue
           }
-      - name: Compare exactly five 130ms pairs with two bracketing 0ms controls
-        timeout-minutes: 135
+      - name: Observe one native Windows 0ms BA desktop pair and bounded timing only
+        timeout-minutes: 64
         run: |
-          $stage = Join-Path $env:RUNNER_TEMP "myapps-owned-desktop-qualifier-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
-          $receipt = Join-Path $env:RUNNER_TEMP "myapps-owned-desktop-qualifier-proof-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT.json"
-          $out = Join-Path $env:GITHUB_WORKSPACE 'owned-qualifier-evidence'
-          if (Test-Path Env:MYAPPS_CANCEL_PROOF_TOKEN) { throw 'Proof credentials must not enter the qualifier.' }
+          $stage = Join-Path $env:RUNNER_TEMP "myapps-owned-desktop-0ms-telemetry-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
+          $receipt = Join-Path $env:RUNNER_TEMP "myapps-owned-desktop-0ms-telemetry-proof-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT.json"
+          $out = Join-Path $env:GITHUB_WORKSPACE 'owned-0ms-telemetry-evidence'
+          if (Test-Path Env:MYAPPS_CANCEL_PROOF_TOKEN) { throw 'Proof credentials must not enter the timing diagnostic.' }
           if (Test-Path -LiteralPath $stage) { throw 'Expected a fresh owned benchmark directory.' }
           New-Item -ItemType Directory $stage -ErrorAction Stop | Out-Null
-          $report = Join-Path $out 'desktop-qualifier.json'
+          $report = Join-Path $out 'desktop-0ms-telemetry.json'
           python -I -B tests/windows_owned_hls_2gb/paired_desktop_admission/desktop_admission_bridge.py --private-root $stage --proof-receipt $receipt --report $report
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Retain only one bounded numeric and hashed proof
+      - name: Retain only one bounded numeric and hashed diagnostic
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: windows-owned-desktop-qualifier-${{ github.run_id }}
-          path: owned-qualifier-evidence/desktop-qualifier.json
+          name: windows-owned-desktop-0ms-telemetry-${{ github.run_id }}
+          path: owned-0ms-telemetry-evidence/desktop-0ms-telemetry.json
           if-no-files-found: warn
           retention-days: 3
