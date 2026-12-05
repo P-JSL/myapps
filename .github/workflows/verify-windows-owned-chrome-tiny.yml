@@ -1,8 +1,8 @@
-name: Diagnose Windows owned Chrome tiny proxy gate
+name: Verify Windows owned Chrome tiny on the pinned CfT 158 runtime
 
 on:
   push:
-    branches: [codex/windows-owned-chrome-tiny-proxy-diagnostics]
+    branches: [codex/windows-owned-chrome-tiny-cft158]
     paths:
       - .github/workflows/verify-windows-owned-chrome-tiny.yml
       - 'tests/windows_owned_chrome_pair/**'
@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   chrome-tiny-only:
-    if: github.repository == 'P-JSL/myapps' && github.ref == 'refs/heads/codex/windows-owned-chrome-tiny-proxy-diagnostics' && github.event_name == 'push' && github.event.created == true && github.event.repository.private == false && github.run_attempt == 1
+    if: github.repository == 'P-JSL/myapps' && github.ref == 'refs/heads/codex/windows-owned-chrome-tiny-cft158' && github.event_name == 'push' && github.event.created == true && github.event.repository.private == false && github.run_attempt == 1
     runs-on: windows-2025
     timeout-minutes: 33
     defaults:
@@ -37,10 +37,10 @@ jobs:
             tests/windows_owned_hls_2gb
             tests/windows_owned_chrome_pair
 
-      - name: Require only three exact proxy-diagnostic test changes
+      - name: Require only four exact test-runtime changes
         run: |
-          $base = '9c22cd8b33d2c8e4ba70a86d35e825bb78a1e88e'
-          $baseTree = '34ee40be691e97f216b1e609b0cfc23d9c9fe617'
+          $base = '8052570545d78edf0d783deda42a181b1d58232c'
+          $baseTree = '7504e505055d447a7a4016e72aa0734ca7e689c1'
           $head = git rev-parse HEAD
           if ($LASTEXITCODE -ne 0 -or $head -cne $env:GITHUB_SHA) { throw 'Unexpected checkout.' }
           $parents = (git show -s --format='%P' HEAD) -split ' '
@@ -54,11 +54,12 @@ jobs:
           $expectedPaths = @(
             '.github/workflows/verify-windows-owned-chrome-tiny.yml',
             'tests/windows_owned_chrome_pair/owned_chrome_tiny.py',
-            'tests/windows_owned_chrome_pair/chrome_pair.py'
+            'tests/windows_owned_chrome_pair/chrome_pair.py',
+            'tests/windows_owned_chrome_pair/chrome-pair-driver.mjs'
           )
           $expected = @($expectedPaths | ForEach-Object { 'M' + [char]9 + $_ })
           if ($actual.Length -ne $expected.Length -or (Compare-Object $actual $expected -CaseSensitive)) {
-            throw 'Unexpected changes outside the three reviewed diagnostic files.'
+            throw 'Unexpected changes outside the four reviewed test-runtime files.'
           }
           foreach ($path in $expectedPaths) {
             $entry = git ls-tree HEAD -- $path
@@ -76,7 +77,7 @@ jobs:
             throw 'Invalid tiny wrapper type.'
           }
           $hash = (Get-FileHash -LiteralPath $script -Algorithm SHA256).Hash.ToLowerInvariant()
-          if ($hash -cne '6d86be8c4b9f46ef634e34b52130e79556c5e914e884ade56c6697c1156d7add') { throw 'Tiny wrapper differs from the reviewed bytes.' }
+          if ($hash -cne '4a589ce1b7a5990b3bcab0084aa19a1be315c03210416e45ee126dce11efef8a') { throw 'Tiny wrapper differs from the reviewed bytes.' }
           python -I -B $script
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 

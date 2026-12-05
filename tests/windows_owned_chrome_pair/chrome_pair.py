@@ -11,6 +11,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tarfile
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -25,7 +26,7 @@ FROZEN = {
     "stage_public_inputs.py": "22d2412b30ecdec20ccc5bdb37bbcdc8e076b5f4bf70b9c9bbd06296b9c6f33a",
     "owned-seed.mjs": "e996764d55ee10728c0daba34a8e6efcfde7001d8e2fa582dfc29feb0da348ae",
 }
-DRIVER_SHA = "4dcd5bd8ed2b860ef19d09adc8dda0b8c1271dae74781e9b1b0e0d0746e362fc"
+DRIVER_SHA = "d147e63b67a15f169896db86508cdaff5c07e69afbbde4d6010f62af0224236c"
 # Names are relative to the local archive folder. Size is exact where indicated.
 INPUTS = {
     "A": ("my-video-app-extension-missav-1.20.5.zip", 7_563_166, True,
@@ -34,22 +35,22 @@ INPUTS = {
           "d8dacea311e46907ed223eac50b3a08fa778c9f17b3a9193613af33f40a7b324"),
     "desktop-verifiers": ("my-video-app-desktop-windows-x64.zip", 450_000_000, False,
           "a0b53065ca671651f5889affb53d996f900d19b22c0efc8d3f390b4a5c0154b3"),
-    "playwright": ("playwright-core-1.64.1.tgz", 3_172_161, True,
-          "3af03703c967c95037454f2283f709d53ce804a4776d4219d319f5bbcc2a0185"),
+    "playwright": ("playwright-core-1.65.0.tgz", 3_232_467, True,
+          "315247c55a793ca760b2f05bdcee0e6a53fd65b1f22d1d3de8323c8c9395add3"),
     "seed": ("ffmpeg-core-0.12.10.tgz", 21_000_000, False,
           "d00089ce82e1bdf637ddbe42e0c3d41a1ba8cf4c9e825e7fa4d0bb970e844bd4"),
-    "browser": ("chrome-win64-156.0.8078.4.zip", 207_073_013, True,
-          "220021ecfdad08c116fc71a153e65e3861ba841c531afc4f7acc7bd5d44b41db"),
+    "browser": ("chrome-win64-158.0.8127.18.zip", 215_820_284, True,
+          "b796e8a6231463d1a150ee679fd7cb0168b3728162d2d19bf7bbd867d60d55e2"),
 }
 VERIFIERS = {
     "ffmpeg.exe": "84487c9a4cce09bf212bee557463dd9b6d03746f282f49c34998c06fe84b1ac1",
     "ffprobe.exe": "a463dbb10fd58d7278d7972a7d6dc98e5b2409decb9c31fcbd47b10048264c38",
 }
 BROWSER_FILES = {
-    "chrome.exe": (4_578_816, "7f08161bbeb2853ffe1780a9ded4985087f52efb9725d7d8207aabdd42f7cfb9"),
-    "chrome.dll": (302_858_752, "40a2c35f157d2c2ab02f6d53b890c656c725fd1640f1ca57085edadf90d39eea"),
+    "chrome.exe": (4_232_704, "dafaf388c1194eb610fc5706ba986eb38e5ebedb1fae44f39569e20940a3bae2"),
+    "chrome.dll": (315_788_288, "c6b849fa1d8e4b2ddd8a8322e767b0baf00eaa3ccb3cfbe681d86daded6019ed"),
 }
-REGISTRY_SHA = "2cfd419f71ac6475d81e1301fa86c34cf2a2a6bae2a0da4b5a2b18310216b6bf"
+REGISTRY_SHA = "8058cd0e5bf0e9e20511a7052de42c1a89a8b9b36fa1b13da6d08b83d0c7f8b9"
 SUPPORT = {
     "bodyBytes": 2_304_308_480, "bodyCount": 307,
     "playlistSha256": "d6031daecc6da733d9eff9e0d6bf41eba2a6e9373858e87092ef86f9b1e0809f",
@@ -67,7 +68,7 @@ DRIVER_STAGES = frozenset({
 })
 DRIVER_ERRORS = frozenset({"AssertionError", "Error", "TypeError", "TimeoutError", "UnexpectedFailure"})
 ORIGIN_DELAY_MS = 130
-CHROMIUM = "156.0.8078.4"
+CHROMIUM = "158.0.8127.18"
 PROXY_COUNT_CAP = 255
 PROXY_METHOD_KINDS = ("GET", "HEAD", "CONNECT", "OPTIONS", "POST", "PUT", "DELETE", "unparsedOrUnsupported")
 PROXY_CANARY_PATH = "/owned-proxy-proof"
@@ -123,6 +124,27 @@ def assert_runtime(r2, browser, ff, pw):
             "Playwright Chromium registry changed.")
 
 
+def extract_playwright_165(archive, dest, staging):
+    # Preserve the frozen 1.64 extractor. Reuse its checked path and bounded-copy primitives.
+    dest.mkdir(parents=True)
+    seen = set()
+    total = 0
+    with tarfile.open(archive, "r:gz") as package:
+        for member in package:
+            rel = staging.relative_name(member.name, "package")
+            key = rel.as_posix().casefold()
+            total += member.size
+            require(member.isfile() and key != "." and key not in seen and len(seen) < 116 and
+                    0 <= member.size and total <= 13_969_978, "Unexpected fixed Playwright archive shape.")
+            seen.add(key)
+            with package.extractfile(member) as source:
+                staging.copy_member(source, dest.joinpath(*rel.parts), member.size)
+    require(len(seen) == 116 and total == 13_969_978, "Incomplete fixed Playwright archive.")
+    manifest = json.loads((dest / "package.json").read_text(encoding="utf-8"))
+    require(manifest["name"] == "playwright-core" and manifest["version"] == "1.65.0",
+            "Wrong Playwright manifest.")
+
+
 def stage_inputs(root, work, r2, staging):
     archives = locked_files(root, r2)
     ext = {}
@@ -131,14 +153,14 @@ def stage_inputs(root, work, r2, staging):
         staging.extract_zip(archives[label], target, "my-video-app-missav", 8_500_000, 80)
         ext[label] = r2.validate_extension_release(target, version)
     pw, seed, browser, ff = (work / x for x in ("playwright", "owned-seed", "browser", "native-verifiers"))
-    staging.extract_tool(archives["playwright"], pw / "node_modules" / "playwright-core")
+    extract_playwright_165(archives["playwright"], pw / "node_modules" / "playwright-core", staging)
     (pw / "package.json").write_text('{"private":true}\n', encoding="ascii")
     staging.extract_seed_tool(archives["seed"], seed)
     with ZipFile(archives["browser"]) as archive:
         members = archive.infolist()
         require(len(members) == 305 and all(not x.is_dir() for x in members) and
-                sum(x.file_size for x in members) == 457_625_672, "The official browser archive shape differs.")
-    staging.extract_zip(archives["browser"], browser, "chrome-win64", 457_625_672, 305)
+                sum(x.file_size for x in members) == 471_925_977, "The official browser archive shape differs.")
+    staging.extract_zip(archives["browser"], browser, "chrome-win64", 471_925_977, 305)
     ff.mkdir()
     with ZipFile(archives["desktop-verifiers"]) as archive:
         for basename in VERIFIERS:
@@ -343,7 +365,7 @@ def main():
         ext, pw, seed, browser, ff = stage_inputs(inputs, work, r2, staging)
         report["inputSha256"] = {k: x[3] for k, x in INPUTS.items()}
         report["extensionTrees"] = {k: i[1]["packageTreeSha256"] for k, i in ext.items()}
-        report["runtime"] = {"playwright": "1.64.1", "chromium": CHROMIUM,
+        report["runtime"] = {"playwright": "1.65.0", "chromium": CHROMIUM,
                              "chromeExeSha256": BROWSER_FILES["chrome.exe"][1],
                              "chromeDllSha256": BROWSER_FILES["chrome.dll"][1],
                              "ffmpegSha256": VERIFIERS["ffmpeg.exe"], "ffprobeSha256": VERIFIERS["ffprobe.exe"],

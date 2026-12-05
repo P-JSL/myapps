@@ -17,7 +17,7 @@ from urllib.error import HTTPError
 from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 
-REF = "refs/heads/codex/windows-owned-chrome-tiny-proxy-diagnostics"
+REF = "refs/heads/codex/windows-owned-chrome-tiny-cft158"
 REPO = "P-JSL/myapps"
 JOB = "chrome-tiny-only"
 WORKFLOW = ".github/workflows/verify-windows-owned-chrome-tiny.yml"
@@ -29,10 +29,11 @@ RELEASE_TARGETS = {
     GITHUB_RELEASE + "v1.20.6/my-video-app-extension-missav.zip": "5fbee3d9-8fcc-4ddc-ae55-015def49a2c6",
     GITHUB_RELEASE + "v1.20.6/my-video-app-desktop-windows-x64.zip": "0ff8aca0-b833-4e43-b248-0d320f5d1511",
 }
+BROWSER_GENERATION = "1793764435632884"
 HEX = re.compile(r"[0-9a-f]{64}")
 PAIR_SOURCES = {
-    "chrome_pair.py": (22403, "c5c1b3996dabb73ce3cb26b6434187c36d0828d9716bcba18a634f0f38d4ae19"),
-    "chrome-pair-driver.mjs": (9405, "4dcd5bd8ed2b860ef19d09adc8dda0b8c1271dae74781e9b1b0e0d0746e362fc"),
+    "chrome_pair.py": (23533, "7e771b792d9ab1650c596f984c3721b0c61b4b31a830093acd4404b84097426a"),
+    "chrome-pair-driver.mjs": (11116, "d147e63b67a15f169896db86508cdaff5c07e69afbbde4d6010f62af0224236c"),
 }
 EXTENSIONS = {
     "A": "a15a40c852e6e2fb20cd04c7106570a1414bd7d15824e37be1ee3117f6b6c2f4",
@@ -49,15 +50,15 @@ INPUTS = {
     "desktop-verifiers": ("my-video-app-desktop-windows-x64.zip",
           GITHUB_RELEASE + "v1.20.6/my-video-app-desktop-windows-x64.zip", 249_929_103, True,
           "a0b53065ca671651f5889affb53d996f900d19b22c0efc8d3f390b4a5c0154b3"),
-    "playwright": ("playwright-core-1.64.1.tgz",
-          "https://registry.npmjs.org/playwright-core/-/playwright-core-1.64.1.tgz", 3_172_161, True,
-          "3af03703c967c95037454f2283f709d53ce804a4776d4219d319f5bbcc2a0185"),
+    "playwright": ("playwright-core-1.65.0.tgz",
+          "https://registry.npmjs.org/playwright-core/-/playwright-core-1.65.0.tgz", 3_232_467, True,
+          "315247c55a793ca760b2f05bdcee0e6a53fd65b1f22d1d3de8323c8c9395add3"),
     "seed": ("ffmpeg-core-0.12.10.tgz",
           "https://registry.npmjs.org/@ffmpeg/core/-/core-0.12.10.tgz", 21_000_000, False,
           "d00089ce82e1bdf637ddbe42e0c3d41a1ba8cf4c9e825e7fa4d0bb970e844bd4"),
-    "browser": ("chrome-win64-156.0.8078.4.zip",
-          "https://storage.googleapis.com/chrome-for-testing-public/156.0.8078.4/win64/chrome-win64.zip",
-          207_073_013, True, "220021ecfdad08c116fc71a153e65e3861ba841c531afc4f7acc7bd5d44b41db"),
+    "browser": ("chrome-win64-158.0.8127.18.zip",
+          "https://storage.googleapis.com/chrome-for-testing-public/158.0.8127.18/win64/chrome-win64.zip?generation=" + BROWSER_GENERATION,
+          215_820_284, True, "b796e8a6231463d1a150ee679fd7cb0168b3728162d2d19bf7bbd867d60d55e2"),
 }
 ARENA = frozenset({"capacity", "stage_exact_inputs", "verify_native_tools",
                    "tiny_fixture", "tiny_source_probe_and_decode", "final_runtime_and_extensions_unchanged", "done"} |
@@ -75,9 +76,9 @@ PROXY_COUNT_KEYS = frozenset({"exactCanaryGets", "otherRequests", "otherBeforeFi
                              "originFormCanaryGets", "otherMethodCounts"})
 PROXY_BOUNDARY_PHASES = {"tiny_b_loopback_proxy_boundary": 0, "tiny_a_loopback_proxy_boundary": 1}
 RUNTIME_PINS = {
-    "playwright": "1.64.1", "chromium": "156.0.8078.4",
-    "chromeExeSha256": "7f08161bbeb2853ffe1780a9ded4985087f52efb9725d7d8207aabdd42f7cfb9",
-    "chromeDllSha256": "40a2c35f157d2c2ab02f6d53b890c656c725fd1640f1ca57085edadf90d39eea",
+    "playwright": "1.65.0", "chromium": "158.0.8127.18",
+    "chromeExeSha256": "dafaf388c1194eb610fc5706ba986eb38e5ebedb1fae44f39569e20940a3bae2",
+    "chromeDllSha256": "c6b849fa1d8e4b2ddd8a8322e767b0baf00eaa3ccb3cfbe681d86daded6019ed",
     "ffmpegSha256": "84487c9a4cce09bf212bee557463dd9b6d03746f282f49c34998c06fe84b1ac1",
     "ffprobeSha256": "a463dbb10fd58d7278d7972a7d6dc98e5b2409decb9c31fcbd47b10048264c38",
 }
@@ -171,6 +172,8 @@ def fetch_into(spec, out, *, deadline, opener):
     total = 0
     with response:
         need(response.status == 200 and response.geturl() == (target if signed else source))
+        if spec == INPUTS["browser"]:
+            need(not signed and response.headers.get("x-goog-generation") == BROWSER_GENERATION)
         need(response.headers.get("Content-Encoding") in (None, "identity") and
              response.headers.get("Content-Range") is None)
         count = response.headers.get("Content-Length")

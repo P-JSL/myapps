@@ -6,14 +6,51 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { performance } from 'node:perf_hooks';
 
-const VERSION = '156.0.8078.4';
-const EXE_SHA = '7f08161bbeb2853ffe1780a9ded4985087f52efb9725d7d8207aabdd42f7cfb9';
-const REGISTRY_SHA = '2cfd419f71ac6475d81e1301fa86c34cf2a2a6bae2a0da4b5a2b18310216b6bf';
+const VERSION = '158.0.8127.18';
+const EXE_SHA = 'dafaf388c1194eb610fc5706ba986eb38e5ebedb1fae44f39569e20940a3bae2';
+const REGISTRY_SHA = '8058cd0e5bf0e9e20511a7052de42c1a89a8b9b36fa1b13da6d08b83d0c7f8b9';
 const REMOVED_TEST_DEFAULTS = [
   '--disable-extensions', '--disable-client-side-phishing-detection',
   '--unsafely-disable-devtools-self-xss-warnings', '--enable-unsafe-swiftshader',
-  '--disable-ipc-flooding-protection', '--disable-popup-blocking',
+  '--disable-ipc-flooding-protection', '--disable-popup-blocking', '--do-not-de-elevate',
 ];
+// Exact v1.65.0 list; do not silently accept bundled defaults that change this scope.
+const VENDOR_DISABLED = [
+  'AvoidUnnecessaryBeforeUnloadCheckSync',
+  'DestroyProfileOnBrowserClose',
+  'HttpsUpgrades',
+  'HttpsFirstBalancedModeAutoEnable',
+  'LensOverlay',
+  'MediaRouter',
+  'PaintHolding',
+  'ThirdPartyStoragePartitioning',
+  'AvoidCorsURLLoaderRestartOnRedirect',
+  'TcpPortRandomizationWin',
+  'OptimizationHints',
+  'NetworkTimeServiceQuerying',
+  'AimEnabled',
+  'PreconnectToSearch',
+  'msForceBrowserSignIn',
+  'msEdgeUpdateLaunchServicesPreferredVersion',
+];
+const RETAIN_DEFAULT_FEATURES = new Set(['HttpsFirstBalancedModeAutoEnable', 'TcpPortRandomizationWin']);
+const VENDOR_DISABLED_ARG = '--disable-features=' + VENDOR_DISABLED.join(',');
+const OWNED_DISABLED_ARG = '--disable-features=' + VENDOR_DISABLED.filter(
+  feature => !RETAIN_DEFAULT_FEATURES.has(feature)).join(',');
+const VENDOR_ENABLED_ARG = '--enable-features=CDPScreenshotNewSurface,SkipListAccountsWithoutGaiaCookies';
+
+function verifyLaunchPolicy(actual, flags) {
+  assert(Array.isArray(actual) && flags.every(flag => actual.includes(flag)));
+  assert(REMOVED_TEST_DEFAULTS.every(flag => !actual.some(arg => arg === flag || arg.startsWith(flag + '='))));
+  assert(!actual.some(flag => /^(--no-sandbox|--disable-setuid-sandbox|--disable-web-security|--ignore-certificate-errors|--allow-running-insecure-content)(?:=|$)/.test(flag)));
+  assert.deepEqual(actual.filter(flag => flag.startsWith('--disable-features=')), [OWNED_DISABLED_ARG]);
+  assert.deepEqual(actual.filter(flag => flag.startsWith('--enable-features=')), [VENDOR_ENABLED_ARG]);
+  assert(actual.includes('--disable-component-update'));
+  for (const name of ['--proxy-server=', '--proxy-bypass-list=', '--host-resolver-rules=',
+    '--force-webrtc-ip-handling-policy=']) {
+    assert.deepEqual(actual.filter(flag => flag.startsWith(name)), flags.filter(flag => flag.startsWith(name)));
+  }
+}
 const PAGES = {
   '1.20.5': 'assets/4a849cb21cd6c7a5e1e3b134090ef1d7.html',
   '1.20.6': 'assets/57dd604e8322242cc6a6ec58f416f195.html',
@@ -61,19 +98,20 @@ try {
   const require = createRequire(path.join(packages, 'package.json'));
   const pkg = require.resolve('playwright-core/package.json');
   assert.equal(await realpath(pkg), path.join(packages, 'node_modules', 'playwright-core', 'package.json'));
-  assert.equal(require(pkg).version, '1.64.1');
+  assert.equal(require(pkg).version, '1.65.0');
   const registry = await readFile(path.join(path.dirname(pkg), 'browsers.json'));
   assert.equal(digest(registry), REGISTRY_SHA);
   const expected = JSON.parse(registry).browsers.find(x => x.name === 'chromium');
-  assert.equal(expected.revision, '1248');
+  assert.equal(expected.revision, '1254');
   assert.equal(expected.browserVersion, VERSION);
   const { chromium } = require('playwright-core');
 
   stage = 'driver_browser_start';
   profile = await mkdtemp(path.join(arm, 'chrome-owned-'));
-  // The pinned Playwright package does not insert this switch; Chromium CDP checks it.
+  // Explicitly enable the supported CDP command-line attestation guard.
   const flags = [
     '--enable-automation',
+    OWNED_DISABLED_ARG,
     '--disable-background-networking',
     '--disable-quic',
     '--force-webrtc-ip-handling-policy=disable_non_proxied_udp',
@@ -85,7 +123,7 @@ try {
   ];
   context = await chromium.launchPersistentContext(profile, {
     executablePath: exe, channel: 'chromium', headless: true, acceptDownloads: true,
-    chromiumSandbox: true, ignoreDefaultArgs: REMOVED_TEST_DEFAULTS, args: flags, timeout: 30000,
+    chromiumSandbox: true, ignoreDefaultArgs: [...REMOVED_TEST_DEFAULTS, VENDOR_DISABLED_ARG], args: flags, timeout: 30000,
   });
   stage = 'driver_launched_process_identity';
   const browser = context.browser();
@@ -93,11 +131,9 @@ try {
   assert.equal(browser.version(), VERSION);
   const cdp = await browser.newBrowserCDPSession();
   const { arguments: actual } = await cdp.send('Browser.getBrowserCommandLine');
-  assert(Array.isArray(actual) && flags.every(flag => actual.includes(flag)));
-  assert(REMOVED_TEST_DEFAULTS.every(flag => !actual.includes(flag)));
-  assert(!actual.some(flag => /^(--no-sandbox|--disable-setuid-sandbox|--disable-web-security|--ignore-certificate-errors|--allow-running-insecure-content)(?:=|$)/.test(flag)));
+  verifyLaunchPolicy(actual, flags);
   assert.equal((await realpath(actual[0])).toLowerCase(), exe.toLowerCase());
-  assert.match((await cdp.send('Browser.getVersion')).product, /^(Chrome|HeadlessChrome)\/156\.0\.8078\.4$/);
+  assert.match((await cdp.send('Browser.getVersion')).product, /^(Chrome|HeadlessChrome)\/158\.0\.8127\.18$/);
 
   stage = 'driver_official_extension_worker';
   const liveWorkers = context.serviceWorkers();
