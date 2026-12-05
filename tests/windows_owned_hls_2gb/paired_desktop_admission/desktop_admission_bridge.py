@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""One closed, separately admitted Windows desktop HLS pair; no distribution."""
+"""One closed Windows desktop owned HLS qualifier with two separate delay strata."""
 from __future__ import annotations
 
 import argparse
@@ -12,7 +12,6 @@ import os
 from pathlib import Path
 import platform
 import re
-import subprocess
 import sys
 import urllib.error
 import urllib.request
@@ -23,7 +22,8 @@ from paired_provenance import (
     BUILDER_BLOB, CANDIDATE_CLEAN, CANDIDATE_GIT, CHANGED, CLEAN_ENGINE, DIR,
     LOCK_BLOB, RUNTIME_TREE, inputs, r2, unique_json,
 )
-from paired_protocol import EvidenceError, SOURCE, need, pair_order, summarize
+from paired_protocol import EvidenceError, need
+from paired_desktop_qualifier import ADMITTED_SHA, PLAN_ID
 
 CANDIDATE_TREE = "1823d4d9cc6082a2165c15d63b940f4c17399c07"
 CANDIDATE_PACKAGE_TREE = "3ba9758c15097b3d3130d63ae5691742207fa7f574ef931901cf7f468b6f8cb6"
@@ -44,10 +44,16 @@ CANDIDATE_SOURCE_BLOBS = {
 CLEAN_OLD = rb"(?:\.part(?:-Frag\d+)?)?(?:\.ytdl)?"
 CLEAN_NEW = rb"(?:\.part(?:-Frag\d+(?:\.part)?)?)?(?:\.ytdl)?"
 REPO = "P-JSL/myapps"
-BRANCH = "codex/windows-owned-hls-paired-desktop-proof-transport"
-PROOF_JOB = "one-native-desktop-pair"
-SCHEMA = "myapps-owned-windows-desktop-pair-admission-v1"
-PROOF_SCHEMA = "myapps-owned-desktop-cancel-proof-receipt-v1"
+BRANCH = "codex/windows-owned-hls-desktop-closed-qualifier"
+PROOF_JOB = "one-native-desktop-qualifier"
+ADMISSION_SCHEMA = "myapps-owned-windows-desktop-pair-admission-v1"
+SCHEMA = "myapps-owned-windows-desktop-closed-qualifier-v1"
+PROOF_SCHEMA = "myapps-owned-desktop-cancel-proof-receipt-v2"
+POSITIVE_ADMISSION = {
+    "runId": 47500765527, "artifactId": 15925250536,
+    "headSha": "8edcf1b873403167775d758d63c5beb0f5fb2f28", "artifactArchiveSha256": ADMITTED_SHA,
+}
+MAX_REPORT_BYTES = 98_304
 PROOF_TOKEN_ENV = "MYAPPS_CANCEL_PROOF_TOKEN"
 ADMISSION_LOCK_SHA256 = "12dee488d52d7f0bed7c9abebc5df88f9d6219da87ffbde8c9c877c7c49db540"
 CANCEL_BRANCH = "codex/windows-owned-hls-matched-cancel-diagnostic"
@@ -140,7 +146,7 @@ def hex_ok(regex, value):
 
 
 def validated_cancel_pin(lock):
-    need(isinstance(lock, dict) and set(lock) == {"schema", "approval"} and lock["schema"] == SCHEMA,
+    need(isinstance(lock, dict) and set(lock) == {"schema", "approval"} and lock["schema"] == ADMISSION_SCHEMA,
          "wrong_admission_lock_schema")
     data = lock["approval"]
     needed = {"scope", "cancelRunId", "cancelAttempt", "cancelHeadSha", "cancelBranch", "cancelWorkflowPath",
@@ -211,14 +217,15 @@ def same_job_receipt_path(path, alloc):
     need(os.environ.get("GITHUB_JOB") == PROOF_JOB and Path(runner_temp).is_absolute(),
          "invalid_cancel_proof_job_scope")
     root = r2.trusted_dir(Path(runner_temp))
-    expected = root / f"myapps-owned-paired-desktop-proof-{alloc['runId']}-{alloc['attempt']}.json"
+    expected = root / f"myapps-owned-desktop-qualifier-proof-{alloc['runId']}-{alloc['attempt']}.json"
     need(path.absolute() == expected, "noncanonical_cancel_proof_receipt_path")
     return expected
 
 
 def receipt_bytes(alloc, verified_proof):
     return (json.dumps({"schema": PROOF_SCHEMA, "job": PROOF_JOB, "allocation": alloc,
-                        "admissionLockSha256": ADMISSION_LOCK_SHA256, "cancelProof": verified_proof},
+                        "admissionLockSha256": ADMISSION_LOCK_SHA256, "cancelProof": verified_proof,
+                        "directPositiveAdmissionParent": POSITIVE_ADMISSION, "qualificationPlan": PLAN_ID},
                        sort_keys=True, separators=(",", ":"), allow_nan=False) + "\n").encode("ascii")
 
 
@@ -350,7 +357,7 @@ def allocation():
     need(re.fullmatch(r"[1-9][0-9]{0,15}", env.get("GITHUB_RUN_ID", "")) and hex_ok(SHA1, env.get("GITHUB_SHA")),
          "missing_actions_identity")
     need(re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(?:\.[0-9]+)?", platform.version()) and
-         1 <= (os.cpu_count() or 0) <= 64, "unrecordable_cpu_or_windows_stratum")
+         os.cpu_count() == 4, "not_fixed_four_cpu_windows_stratum")
     # Non-identifying hardware scope for candidate-stage interpretation; not proof of CPU equivalence across jobs.
     family = env.get("PROCESSOR_IDENTIFIER", "")
     cpu = family if re.fullmatch(r"[A-Za-z0-9 ,_-]{1,104}", family) else None
@@ -358,24 +365,7 @@ def allocation():
     return {"runId": int(env["GITHUB_RUN_ID"]), "attempt": 1, "headSha": env["GITHUB_SHA"],
             "windowsBuild": platform.version(), "logicalCpus": os.cpu_count(), "cpuIdentifier": cpu,
             "imageVersion": image if re.fullmatch(r"[0-9.]{1,48}", image) else None,
-            "adjacentPairSameAllocation": True, "singleOwnedPair": True}
-
-
-def typed_benchmark_evidence(path):
-    data = unique_json(path, 115_000)
-    need(data.get("schema") == "myapps-windows-owned-hls-paired-v1" and data.get("client") == "desktop"
-         and data.get("profileDelayMs") == 130 and data.get("mode") == "admission"
-         and data.get("order") == pair_order("desktop", 130, "admission")
-         and data.get("syntheticLoopbackOnly") is True, "unexpected_pair_evidence_shape")
-    if data.get("status") == "verified_cell":
-        measured = summarize(data["rows"], client="desktop", delay=130, mode="admission")
-        need(data.get("comparison") == measured and data.get("allArmNoncesDistinct") is True
-             and all(data["source"].get(k) == v for k, v in SOURCE.items())
-             and data["stableDesktop"]["packageTreeSha256"] == STABLE_PACKAGE_TREE
-             and data["candidateDesktop"]["packageTreeSha256"] == CANDIDATE_PACKAGE_TREE
-             and data["candidateDesktop"]["candidateVariant"] == CANDIDATE_CLEAN,
-             "verified_cell_claim_not_reconciled")
-    return data
+            "allFourteenArmsSameAllocation": True, "planId": PLAN_ID}
 
 
 def main():
@@ -392,12 +382,23 @@ def main():
     r2.trusted_dir(report.parent)
     temp = report.with_name(report.name + ".next")
     need(not os.path.lexists(report) and not os.path.lexists(temp), "report_path_already_exists")
-    summary = {"schema": SCHEMA, "status": "blocked", "launchClass": "paired-desktop-owned-130ms-admission",
+    summary = {"schema": SCHEMA, "status": "blocked", "launchClass": "owned-native-desktop-closed-qualifier",
                "nativeDesktopOnly": True, "noUserMedia": True, "sourceProtectionDisabled": False,
-               "performanceQualified": False, "productReleaseQualified": False}
-    def checkpoint(phase):
+               "performanceQualified": False, "productReleaseQualified": False,
+               "directPositiveAdmissionParent": POSITIVE_ADMISSION, "planId": PLAN_ID}
+    def checkpoint(phase, *, delay=None, pair=None, arm=None, validated=None):
         summary["phase"] = phase
-        r2.write_json(temp, summary)
+        if validated is not None:
+            need(type(validated) is int and 0 <= validated <= 14, "wrong_progress_count")
+            summary["validatedArms"] = validated
+        if arm is not None:
+            need(type(delay) is int and delay in (0, 130) and type(pair) is int and 1 <= pair <= 5
+                 and arm in ("A", "B"), "wrong_progress_arm")
+            summary["currentArm"] = {"delayMs": delay, "pair": pair, "arm": arm}
+        raw = (json.dumps(summary, indent=2, ensure_ascii=True, allow_nan=False) + "\n").encode("ascii")
+        need(0 < len(raw) <= MAX_REPORT_BYTES, "oversize_qualifier_report")
+        with temp.open("xb") as out:
+            out.write(raw)
         os.replace(temp, report)
     try:
         summary["phase"] = "verify_native_scope_and_record_hardware"
@@ -418,7 +419,7 @@ def main():
         root = r2.trusted_dir(a.private_root)
         need(not list(root.iterdir()) and report.parent != root and not report.is_relative_to(root),
              "unowned_or_reused_runner_temp")
-        summary["freeBytesInitial"] = r2.gate_disk(root, 12 * r2.GIB)
+        summary["freeBytesInitial"] = r2.gate_disk(root, 16 * r2.GIB)
         staged = root / "inputs"
         work = root / "work"
         staged.mkdir()
@@ -442,19 +443,18 @@ def main():
         candidate = zip_member_attestation(archive, CANDIDATE_MANIFEST, CANDIDATE_PACKAGE_TREE)
         summary["candidateArchive"] = {**candidate, "sourceCommit": CANDIDATE_GIT, "sourceTree": CANDIDATE_TREE,
                                        "engineBlob": CLEAN_ENGINE, "lockedRuntimeTreeSha256": RUNTIME_TREE}
-        checkpoint("one_adjacent_native_desktop_admission_pair")
-        own_evidence = root / "paired-private.json"
-        result = subprocess.run([sys.executable, "-I", "-B", DIR / "paired_speed.py", "--inputs", staged,
-                                 "--workspace", work, "--report", own_evidence, "--client", "desktop",
-                                 "--delay-ms", "130", "--mode", "admission", "--candidate-variant", CANDIDATE_CLEAN,
-                                 "--candidate-archive", archive,
-                                 "--candidate-archive-sha256", candidate["actualArchiveSha256"]],
-                                capture_output=True, timeout=2_880)
-        if own_evidence.is_file():
-            summary["pair"] = typed_benchmark_evidence(own_evidence)
-        need(result.returncode == 0 and summary.get("pair", {}).get("status") == "verified_cell",
-             "native_pair_blocked")
-        summary["status"] = "admitted_diagnostic_pair"
+        from paired_desktop_qualifier import run
+        checkpoint("execute_closed_desktop_qualification_schedule")
+        completed = run(staged, work, archive, candidate["actualArchiveSha256"],
+                        stable_tree=STABLE_PACKAGE_TREE, candidate_tree=CANDIDATE_PACKAGE_TREE,
+                        mark=checkpoint)
+        summary["qualification"] = completed
+        del summary["currentArm"]
+        summary["status"] = ("complete_owned_desktop_minimum_and_screen"
+                             if completed["passesOwnedDesktopMinimumAndScreen"]
+                             else "complete_below_owned_desktop_gate")
+        # A complete but negative measurement is valid evidence, not a CI transport
+        # failure. Neither status is an extension, real-site, or product release gate.
         checkpoint("done")
         return 0
     except Exception as err:
@@ -464,7 +464,7 @@ def main():
             summary["failureCode"] = str(err)
         if isinstance(err, MetadataError):
             summary["failureTransport"] = err.evidence
-        print(f"Owned native desktop pair blocked in {summary['phase']} ({summary['failureClass']}).",
+        print(f"Owned native desktop qualifier blocked in {summary['phase']} ({summary['failureClass']}).",
               file=sys.stderr, flush=True)
         checkpoint(summary["phase"])
         return 1
