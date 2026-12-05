@@ -1,0 +1,21 @@
+{
+  "schema": "myapps-owned-windows-desktop-pair-admission-v1",
+  "approval": {
+    "scope": "one-owned-native-desktop-130ms-pair-after-cancel",
+    "cancelRunId": 47495906657,
+    "cancelAttempt": 1,
+    "cancelHeadSha": "6c74cb36800927ddee4a3e7f922b70ac2ab6e88b",
+    "cancelBranch": "codex/windows-owned-hls-matched-cancel-diagnostic",
+    "cancelWorkflowPath": ".github/workflows/verify-windows-owned-hls-matched-cancel.yml",
+    "cancelArtifactId": 15922777737,
+    "cancelArtifactName": "owned-windows-matched-cancel-47495906657",
+    "cancelArtifactDigest": "3f14462052a15da3f41111e3b7cdb19a480c9ada02140a37cfb7f7c275e35aa0",
+    "candidateEngineBlob": "60c645a96d354700f34e4aaf0893ce803bc3c9ed",
+    "candidateRuntimeTreeSha256": "595887766ce89636204e52eab7b4439f6d152e3b67e5b5db24da7e846ee2687c",
+    "matchedA904ParentAndCleanupVerified": true,
+    "realPayloadCancelVerified": true,
+    "cleanedOwnedResidueIsZero": true,
+    "foreignOwnershipRetained": true,
+    "sameRuntimeVerified": true
+  }
+}

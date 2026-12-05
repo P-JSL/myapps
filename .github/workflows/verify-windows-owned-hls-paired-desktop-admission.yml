@@ -1,0 +1,81 @@
+name: Myapps Windows one owned HLS desktop pair admission
+on:
+  push:
+    branches: [codex/windows-owned-hls-paired-desktop-admission]
+    paths:
+      - .github/workflows/verify-windows-owned-hls-paired-desktop-admission.yml
+      - 'tests/windows_owned_hls_2gb/paired_desktop_admission/**'
+permissions:
+  contents: read
+concurrency:
+  group: myapps-owned-hls-paired-desktop-admission
+  cancel-in-progress: false
+jobs:
+  one-native-desktop-pair:
+    if: github.repository == 'P-JSL/myapps' && github.ref == 'refs/heads/codex/windows-owned-hls-paired-desktop-admission' && github.event_name == 'push' && github.run_attempt == 1
+    runs-on: windows-2025
+    timeout-minutes: 70
+    env:
+      PYTHONUTF8: '1'
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Preserve LF in exact checkout
+        run: |
+          git config --global core.autocrlf false
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+          sparse-checkout: tests/windows_owned_hls_2gb
+      - name: Allow only the added pair review files from the exact shipping test
+        run: |
+          $base = 'cee3b63eaedc37551f43f297f47cfeb25abb320f'
+          $head = git rev-parse HEAD
+          if ($LASTEXITCODE -ne 0 -or $head -ne $env:GITHUB_SHA) { throw 'Unexpected checkout SHA.' }
+          $parents = @((git show -s --format='%P' HEAD) -split ' ')
+          if ($LASTEXITCODE -ne 0 -or $parents.Length -ne 1 -or $parents[0] -ne $base) {
+            throw 'Expected exactly one parent: the successful shipping test commit.'
+          }
+          $actual = @(git -c core.quotepath=false diff --name-status --no-renames $base HEAD)
+          if ($LASTEXITCODE -ne 0) { throw 'Expected exact review diff.' }
+          $paths = @(
+            '.github/workflows/verify-windows-owned-hls-paired-desktop-admission.yml',
+            'tests/windows_owned_hls_2gb/paired_desktop_admission/PAIRED-ADMISSION-REVIEW.md',
+            'tests/windows_owned_hls_2gb/paired_desktop_admission/admission-lock.json',
+            'tests/windows_owned_hls_2gb/paired_desktop_admission/desktop_admission_bridge.py',
+            'tests/windows_owned_hls_2gb/paired_desktop_admission/origin_witness.py',
+            'tests/windows_owned_hls_2gb/paired_desktop_admission/paired_protocol.py',
+            'tests/windows_owned_hls_2gb/paired_desktop_admission/paired_provenance.py',
+            'tests/windows_owned_hls_2gb/paired_desktop_admission/paired_speed.py'
+          )
+          $expected = @($paths | ForEach-Object { "A" + [char]9 + $_ })
+          if ($actual.Length -ne $expected.Length -or (Compare-Object $actual $expected)) {
+            throw 'Only the eight additive test files are permitted.'
+          }
+          $lock = Get-Content -LiteralPath 'tests/windows_owned_hls_2gb/paired_desktop_admission/admission-lock.json' -Raw | ConvertFrom-Json
+          if ($null -eq $lock.approval) { throw 'The cancel evidence and publication must be independently approved before running.' }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - name: Compare one owned 2 GB desktop admission pair after positive matched cancellation
+        timeout-minutes: 64
+        run: |
+          $stage = Join-Path $env:RUNNER_TEMP "myapps-owned-paired-desktop-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
+          $out = Join-Path $env:GITHUB_WORKSPACE 'owned-pair-evidence'
+          if ((Test-Path -LiteralPath $stage) -or (Test-Path -LiteralPath $out)) { throw 'Expected fresh owned directories.' }
+          New-Item -ItemType Directory $stage,$out -ErrorAction Stop | Out-Null
+          $report = Join-Path $out 'desktop-admission.json'
+          python -I -B tests/windows_owned_hls_2gb/paired_desktop_admission/desktop_admission_bridge.py --private-root $stage --report $report
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Retain only redacted numeric and hashed proof
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: windows-owned-desktop-admission-${{ github.run_id }}
+          path: owned-pair-evidence/desktop-admission.json
+          if-no-files-found: warn
+          retention-days: 3
