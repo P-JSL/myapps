@@ -2,29 +2,29 @@
   "manifest_version": 3,
   "name": "My Video App",
   "short_name": "My Video App",
-  "version": "1.20.7",
-  "version_name": "1.20.7 · 개인용 로컬 버전",
+  "version": "1.20.8",
+  "version_name": "1.20.8 · 개인용 로컬 버전",
   "description": "계정·구독 없이 미디어를 감지하고 다운로드하며, 기록과 업스케일링을 브라우저 안에서 처리합니다.",
   "minimum_chrome_version": "120",
   "background": {
-    "service_worker": "assets/22b730958bf9210552a525e58764082a.js",
+    "service_worker": "assets/3265781d2bb6ca0f2dcf325f18649baa.js",
     "type": "module"
   },
   "action": {
     "default_title": "My Video App",
-    "default_popup": "assets/98817af9fe5abb5211d16279843f858e.html",
+    "default_popup": "assets/bfdd007b9c6b439aedf8dcb599b27f07.html",
     "default_icon": {
-      "128": "assets/f2ef35d2a36bd61e6381e0a4977829de.png"
+      "128": "assets/14b13262f71ca07476e193f627715acc.png"
     }
   },
   "icons": {
-    "128": "assets/f2ef35d2a36bd61e6381e0a4977829de.png"
+    "128": "assets/14b13262f71ca07476e193f627715acc.png"
   },
   "side_panel": {
-    "default_path": "assets/704bae6cb9bcc0d332ab813d1b7e858d.html"
+    "default_path": "assets/75e960bfe202473685374604984b3616.html"
   },
   "options_ui": {
-    "page": "assets/704bae6cb9bcc0d332ab813d1b7e858d.html",
+    "page": "assets/75e960bfe202473685374604984b3616.html",
     "open_in_tab": true
   },
   "permissions": [
@@ -52,7 +52,7 @@
         "https://*/*"
       ],
       "js": [
-        "assets/cc3d804d84a8a9c468f36d3af6fa0a75.js"
+        "assets/cb213b3816bdc1c11fc014718dc02af6.js"
       ],
       "all_frames": true,
       "run_at": "document_idle"
