@@ -1,6 +1,6 @@
 import { record } from '../security/validation.ts';
 import { SCOPE, type MediaCatalog, type MediaItem } from './model.ts';
-import { isMissavPage, missavMediaURL, missavPlaylistCandidates, missavVideoId } from './missav.ts';
+import { isMissavPage, missavMediaURL, missavPlaylistCandidates, missavVideoId, type MissavResource } from './missav.ts';
 
 const NO_SOURCE = '이 영상을 재생한 MissAV 탭을 열고 영상을 재생한 뒤 다시 시도하세요. 확장을 업데이트했다면 재생 페이지를 새로고침하세요.';
 const samePath = (left: string, right: string) => {
@@ -9,7 +9,7 @@ const samePath = (left: string, right: string) => {
   // and fresh signature. Never rebuild or transplant query parameters.
   return a.pathname.split('/').slice(2).join('/') === b.pathname.split('/').slice(2).join('/');
 };
-export function missavPageSource(page: string, scripts: Iterable<string>, resources: Iterable<string>, requested: string): string | undefined {
+export function missavPageSource(page: string, scripts: Iterable<string>, resources: Iterable<string | MissavResource>, requested: string): string | undefined {
   const id = missavVideoId(requested);
   if (!id || missavMediaURL(requested) !== requested || !isMissavPage(page)) return;
   const candidates = missavPlaylistCandidates(page, scripts, resources).filter(item => missavVideoId(item.url) === id);

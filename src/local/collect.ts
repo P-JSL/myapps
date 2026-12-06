@@ -1,5 +1,5 @@
 import { mediaKind, mediaURL, SCOPE } from './model.ts';
-import { isMissavPage, missavPlaylistCandidates, missavMediaURL } from './missav.ts';
+import { isMissavPage, missavPlaylistCandidates, missavMediaURL, recentMissavResources } from './missav.ts';
 import { installMissavPageFetch } from './missav-relay.ts';
 import { missavPageSource } from './missav-context.ts';
 import { record } from '../security/validation.ts';
@@ -24,7 +24,7 @@ function scan(rescanId?: string) {
       const url = mediaURL(value, location.href).href;
       if (!mediaKind(url, mime, fromElement)) return;
       const protocol = timings.get(url) ?? resourceTransport(url);
-      const missavRank = rank ?? (missavPage && missavMediaURL(url) === url ? 2 : undefined);
+      const missavRank = rank ?? (missavPage && missavMediaURL(url) === url ? 1 : undefined);
       const signature = `${mime}|${document.title.slice(0, 200)}|${protocol ?? ''}|${missavRank ?? ''}`;
       if (sent.get(url) === signature) return;
       sent.set(url, signature); found.push({ url, title: document.title.slice(0, 200), mime: mime.slice(0, 100), fromElement, ...(protocol ? { observedTransport: protocol } : {}), ...(missavRank === undefined ? {} : { missavRank }) });
@@ -36,8 +36,7 @@ function scan(rescanId?: string) {
     const scripts = Array.from(document.scripts).slice(0, 256).map(script => script.textContent ?? '');
     // Some players use fetched/packed scripts or a MediaSource (blob:) element.
     // Inspect the actual resource URLs independent of HTTP protocol timing data.
-    const resources = performance.getEntriesByType('resource').slice(-1500).map(entry => entry.name);
-    for (const candidate of missavPlaylistCandidates(location.href, scripts, resources)) add(candidate.url, 'application/vnd.apple.mpegurl', false, candidate.rank);
+    for (const candidate of missavPlaylistCandidates(location.href, scripts, recentMissavResources())) add(candidate.url, 'application/vnd.apple.mpegurl', false, candidate.rank);
   }
   for (const element of document.querySelectorAll(candidates)) {
     if (found.length >= 100) break;
@@ -64,7 +63,9 @@ try {
         const url = mediaURL(entry.name).href;
         // MissAV HLS discovery must work when Resource Timing hides ALPN info.
         const playlist = missavPage ? missavMediaURL(url) : undefined;
-        if (playlist && !sent.has(playlist)) changed = true;
+        const status = entry.responseStatus;
+        const confirmed = playlist === url && status >= 200 && status < 300;
+        if (playlist && status < 400 && (confirmed || !sent.has(playlist))) changed = true;
         if (protocol) {
           if (timings.get(url) !== protocol && (sent.has(url) || mediaKind(url))) changed = true;
           timings.set(url, protocol);
@@ -95,7 +96,7 @@ chrome.runtime.onMessage?.addListener((message: unknown, sender, reply) => {
   if (message.type === 'missav-context' && missavPage && typeof message.url === 'string') {
     const url = missavPageSource(location.href,
       Array.from(document.scripts).slice(0, 256).map(script => script.textContent ?? ''),
-      performance.getEntriesByType('resource').slice(-1500).map(entry => entry.name), message.url);
+      recentMissavResources(), message.url);
     reply(url ? { ok: true, url, title: document.title.slice(0, 200) } : { ok: false }); return false;
   }
   if (message.type !== 'rescan' || typeof message.rescanId !== 'string' || !/^[0-9a-f-]{36}$/.test(message.rescanId)) return false;

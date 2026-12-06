@@ -575,9 +575,7 @@ chrome.runtime.onMessage.addListener((value: unknown, sender, reply) => {
   void handleLocalMessage(value, sender).then(reply).catch((error: unknown) => reply({ ok: false, error: error instanceof Error ? error.message : '요청 오류' }));
   return true;
 });
-// Capture actual CDN playlist requests from a MissAV tab before HTTP 403
-// responses or missing Content-Type headers hide them from onHeadersReceived.
-// This only identifies the media; it does not bypass CDN access checks.
+// Capture attempted playlists and let successful responses take precedence.
 chrome.webRequest.onBeforeRequest?.addListener((details): undefined => {
   if (details.tabId < 0) return undefined;
   const playlist = missavMediaURL(details.url);
@@ -588,7 +586,7 @@ chrome.webRequest.onBeforeRequest?.addListener((details): undefined => {
     if (discoveryEpochs.get(details.tabId) === epoch
       && !!tab.incognito === chrome.extension.inIncognitoContext
       && typeof tab.url === 'string' && isMissavPage(tab.url)) {
-      add(details.tabId, playlist, 'application/vnd.apple.mpegurl', tab.title ?? '', false, undefined, undefined, playlist === details.url ? 2 : 0);
+      add(details.tabId, playlist, 'application/vnd.apple.mpegurl', tab.title ?? '', false, undefined, undefined, playlist === details.url ? 1 : 0);
     }
   }).catch(() => {});
   return undefined;

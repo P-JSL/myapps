@@ -37,7 +37,7 @@ try {
   await context.route('https://missav123.com/**', async route => {
     const fixture = fixtures.get(new URL(route.request().url()).pathname.split('/').at(-1));
     assert(fixture);
-    await route.fulfill({ contentType: 'text/html', headers: { 'Referrer-Policy': 'no-referrer' }, body: `<!doctype html><title>Owned installed extension fixture</title><video controls></video><script>const source=${JSON.stringify(fixture.url)};fetch(source).then(r=>r.text()).catch(()=>{});</script>` });
+    await route.fulfill({ contentType: 'text/html', headers: { 'Referrer-Policy': 'no-referrer' }, body: `<!doctype html><title>Owned installed extension fixture</title><video controls></video><script>const source=${JSON.stringify(fixture.url)};fetch(source,{referrer:location.origin+'/',referrerPolicy:'origin'}).then(r=>r.text()).catch(()=>{});</script>` });
   });
   await context.route('https://surrit.com/**', async route => {
     const request = route.request(), url = new URL(request.url());
@@ -76,6 +76,7 @@ try {
     const page = await context.newPage(); page.on('pageerror', error => errors.push(error.message));
     phase = 'source-' + index;
     await page.goto('https://missav123.com/ko/' + slug); await page.bringToFront();
+    await page.waitForFunction(url => performance.getEntriesByName(url).some(entry => entry.responseStatus === 200), fixture.url);
     let media;
     for (let attempt = 0; attempt < 100; attempt++) {
       const list = await request('list'); media = list.items.find(item => item.url === fixture.url);
@@ -141,8 +142,20 @@ try {
   fixture = await openFixture(6, true);
   phase = 'fresh-signature';
   const stale = fixture.url.replace('New%2FExact', 'Expired%2FExact');
-  await saved(await start('download-url', { url: stale }));
-  checks.push('a stale signed URL is replaced by the intact currently observed URL'); await fixture.page.close();
+  const denied = await fixture.page.evaluate(async url => {
+    const response = await fetch(url, { referrer: location.origin + '/', referrerPolicy: 'origin' });
+    await response.text();
+    return response.status;
+  }, stale);
+  assert.equal(denied, 403);
+  await fixture.page.waitForFunction(url => performance.getEntriesByName(url).some(entry => entry.responseStatus === 403), stale);
+  assert.equal((await request('rescan')).ok, true);
+  const afterRescan = (await request('list')).items;
+  assert(afterRescan.some(item => item.url === fixture.url), 'A refused request must not replace the working playlist');
+  assert(!afterRescan.some(item => item.url === stale), 'The rejected playlist must not be offered as the working rendition');
+  await saved(await start('download-url', { url: fixture.url.split('?')[0] }));
+  checks.push('pasting a rendition URL reuses the successful playback address after a newer signed request is denied');
+  await fixture.page.close();
 
   fixture = await openFixture(7, true, true);
   phase = 'pasted-master';

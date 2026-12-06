@@ -1,5 +1,5 @@
 import { record } from '../security/validation.ts';
-import { isMissavPage, missavMediaURL, isMissavAssetURL } from './missav.ts';
+import { isMissavPage, missavMediaURL, isMissavAssetURL, recentMissavResources } from './missav.ts';
 import { PAGE_FETCH, PAGE_SERVER, chromeWire, serveFetch } from './page-fetch.ts';
 
 const KEY = 'my_video_app_missav_job_';
@@ -50,9 +50,8 @@ function observedRendition(address: string): string {
   if (requested.search) return address;
   // A master can list an unsigned rendition while the player requests a signed
   // URL for the same rendition. Reuse that complete URL from this document.
-  const entries = performance.getEntriesByType('resource');
-  for (let index = entries.length - 1; index >= Math.max(0, entries.length - 1500); index--) {
-    const name = entries[index]!.name;
+  for (const { name, responseStatus } of recentMissavResources().reverse()) {
+    if (!(responseStatus >= 200 && responseStatus < 300)) continue;
     if (!name.includes('?') || missavMediaURL(name) !== name) continue;
     const candidate = new URL(name);
     if (candidate.search && candidate.origin === requested.origin && candidate.pathname === requested.pathname) return name;

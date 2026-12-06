@@ -11,6 +11,12 @@ const MAX_SCRIPT_LENGTH = 512 * 1024;
 const MAX_PLAYLISTS = 8;
 const MAX_RESOURCES = 1500;
 
+export type MissavResource = Pick<PerformanceResourceTiming, 'name' | 'responseStatus'>;
+
+export function recentMissavResources(): MissavResource[] {
+  return performance.getEntriesByType('resource').slice(-MAX_RESOURCES) as PerformanceResourceTiming[];
+}
+
 export function isMissavPage(value: string): boolean {
   try {
     const url = new URL(value);
@@ -66,9 +72,9 @@ function unescapePlayerText(value: string): string {
 
 /**
  * Read only existing page inline scripts and browser-observed resource URLs.
- * Prefer requested playlists to synthesized masters; do not guess from unrelated UUIDs.
+ * Prefer successful playlist responses to URLs announced by the player or inferred from segments.
  */
-export function missavPlaylistCandidates(pageURL: string, scripts: Iterable<string>, resourceURLs: Iterable<string> = []): Array<{ url: string; rank: number }> {
+export function missavPlaylistCandidates(pageURL: string, scripts: Iterable<string>, resources: Iterable<string | MissavResource> = []): Array<{ url: string; rank: number }> {
   if (!isMissavPage(pageURL)) return [];
   const found = new Map<string, { rank: number; urls: Set<string> }>();
   const add = (value: string | undefined, rank = 0) => {
@@ -89,9 +95,14 @@ export function missavPlaylistCandidates(pageURL: string, scripts: Iterable<stri
     }
   };
   let inspectedResources = 0;
-  for (const url of resourceURLs) {
+  for (const resource of resources) {
     if (++inspectedResources > MAX_RESOURCES) break;
-    add(missavMediaURL(url), /\.m3u8(?:[?#]|$)/i.test(url) ? 2 : 0);
+    const url = typeof resource === 'string' ? resource : resource.name;
+    const status = typeof resource === 'string' ? 200 : resource.responseStatus;
+    if (status >= 400) continue;
+    let rank = 0;
+    if (/\.m3u8(?:[?#]|$)/i.test(url)) rank = status >= 200 && status < 300 ? 2 : 1;
+    add(missavMediaURL(url), rank);
   }
   let inspected = 0;
   for (const original of scripts) {

@@ -19,7 +19,7 @@ test('MissAV content script publishes an observed HLS resource with no ALPN timi
       addEventListener() {},
     });
     put('performance', {
-      getEntriesByType: (type: string) => type === 'resource' ? [{ name: variant }] : [],
+      getEntriesByType: (type: string) => type === 'resource' ? [{ name: variant, responseStatus: 200 }] : [],
       getEntriesByName: () => [],
     });
     put('PerformanceObserver', class { constructor(_callback: unknown) {} observe() {} });
