@@ -127,7 +127,11 @@ jobs:
           (cd candidate && node node_modules/playwright-core/cli.js install --with-deps chromium)
           browser=$(cd candidate && node --input-type=module -e "import {chromium} from 'playwright-core'; console.log(chromium.executablePath())")
           echo "CHROMIUM_PATH=$browser" >> "$GITHUB_ENV"
+          # Playwright's bundled ffmpeg is not the system media CLI.
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg time
           ffmpeg -version > comparison/ffmpeg.txt
+          ffprobe -version > comparison/ffprobe.txt
           node --version > comparison/node.txt
           "$browser" --version > comparison/chromium.txt
           df -h > comparison/disk.txt

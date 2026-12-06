@@ -56,3 +56,8 @@ A01의 기존 비변경 heartbeat당 history 조회 2회 및 저장 1회는 수�
 - 기준판과 후보의 package-lock.json, tests/browser.mjs, tests/large-download-audit.mjs blob 동일성을 확인했다. 동일 runner에서 각각 빌드하고 동일 Chromium/FFmpeg를 사용하여 기준→후보, 후보→기준 순으로 기존 소유 합성 미디어 통합 테스트를 실행하는 읽기 전용 CI job을 추가했다. 기존 2GiB 초과 해시 및 스트림 검증을 그대로 실행한다.
 - GNU time의 전체 테스트 실행 시간, CPU, 최대 RSS 및 파일시스템 I/O를 보존한다. 이는 개별 다운로드 지연이나 브라우저 전체 프로세스 트리 합산 RSS가 아니며 2회 표본으로 p95를 주장하지 않는다. 실제 설치 확장, Windows GUI, Chrome 120 및 다운로드별 반복 계측은 별도 미완료 항목이다.
 - 이번 변경은 검증 워크플로와 보고서에 한정한다. 결과 대기 중이며 릴리스 보류.
+
+## 5차 검증 — 2026-12-07 (KST)
+
+- [CI 47661212580](https://github.com/P-JSL/myapps/actions/runs/47661212580), 후보 cc4dc6c3508dabf5a2a02f19cca352ce7b683d4a: Windows/Linux 회귀와 마이크로벤치마크 성공. browser-comparison은 준비 단계에서 `ffmpeg: command not found` (exit 127)로 실패했다. Chromium 설치는 성공했으나 Playwright 번들 FFmpeg는 시스템 CLI를 제공하지 않는다.
+- 비교 runner에 시스템 ffmpeg/ffprobe 및 GNU time 설치를 명시하고 버전 기록을 추가했다. 양쪽 동일 도구 사용 및 기존 검증 조건 유지. 제품 코드 변경 없음. 실제 비교 결과, Windows GUI, Chrome 120 및 전체 소스 감사는 여전히 미완료이며 릴리스 보류.
