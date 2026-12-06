@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['.github/workflows/audit-myapps.yml']
+    paths: ['.github/workflows/audit-myapps.yml', 'src/**', 'desktop/**', 'native/**', 'scripts/**', 'tests/**', 'package.json', 'package-lock.json']
 
 permissions:
   contents: read

@@ -280,7 +280,7 @@ class ActivityLogTests(_OfflineCase):
             row["timestamp"] = stamp
             return row
 
-        with patch.object(log, "_row", side_effect=same_time):
+        with mock.patch.object(log, "_row", side_effect=same_time):
             for index in range(6):
                 log.emit("download.progress", downloaded=index)
         self.assertEqual([row["detail"]["downloaded"] for row in log.recent(limit=3)], [3, 4, 5])
