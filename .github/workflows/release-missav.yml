@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['package.json']
+    paths: ['package.json', '.github/workflows/release-missav.yml']
 
 permissions:
   contents: read
@@ -15,7 +15,9 @@ concurrency:
 
 jobs:
   build-and-verify:
-    if: github.repository == 'P-JSL/myapps' && github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Release v1.20.11: detailed execution logs')
+    if: >-
+      github.repository == 'P-JSL/myapps' && github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' || startsWith(github.event.head_commit.message, 'Release v1.20.11:'))
     runs-on: windows-2025
     timeout-minutes: 45
     env:
