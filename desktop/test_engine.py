@@ -100,6 +100,22 @@ class Harness(subject.Engine):
 
 
 class EngineTests(unittest.TestCase):
+    def test_downloader_version_pin_allows_only_equivalent_numeric_release(self):
+        self.assertTrue(subject._same_release_version("2026.12.06", "2026.12.6"))
+        self.assertTrue(subject._same_release_version("2026.12.6", "2026.12.06"))
+        for actual in ("2026.12.5", "2026.12.7", "2026.11.6", "2026.12.6.dev0",
+                       "2026.12.6rc1", "2026.12.6+local", "2026.12.6.post1", "2026.12", ""):
+            with self.subTest(actual=actual):
+                self.assertFalse(subject._same_release_version(actual, "2026.12.6"))
+        for actual, ejs, expected in (("2026.12.06", "0.9.0", True),
+                                      ("2026.12.6", "0.9.0", True),
+                                      ("2026.12.5", "0.9.0", False),
+                                      ("2026.12.6", "0.8.0", False)):
+            with self.subTest(actual=actual, ejs=ejs), patch.object(
+                    subject.importlib.metadata, "version",
+                    side_effect=lambda name: {"yt-dlp": actual, "yt-dlp-ejs": ejs}[name]):
+                self.assertEqual(subject._downloader_versions_match(), expected)
+
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory(prefix="myvideoapp-engine-")
         self.root = Path(self.temporary.name)

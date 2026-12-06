@@ -480,8 +480,14 @@ def _real_prerequisites():
     if not Path(module.__file__).resolve().is_relative_to(package_root.resolve()):
         raise AssertionError("Real test imported yt-dlp outside the selected runtime")
     for name, expected in (("yt-dlp", engine.YT_DLP_VERSION), ("yt-dlp-ejs", engine.EJS_VERSION)):
-        if importlib.metadata.version(name) != expected:
-            raise AssertionError("Real test dependency pin mismatch: " + name)
+        actual = importlib.metadata.version(name)
+        matches = engine._same_release_version(actual, expected) if name == "yt-dlp" else actual == expected
+        if not matches:
+            raise AssertionError(f"Real test dependency pin mismatch: {name}: expected {expected!r}, got {actual!r}")
+        print(f"Verified bundled distribution: {name} {actual} (pin {expected})", flush=True)
+    from yt_dlp.version import __version__ as module_version
+    if not engine._same_release_version(module_version, engine.YT_DLP_VERSION):
+        raise AssertionError(f"Real test yt-dlp module version mismatch: {module_version!r}")
     ejs = importlib.import_module("yt_dlp_ejs")
     if not Path(ejs.__file__).resolve().is_relative_to(package_root.resolve()) or ejs.version != engine.EJS_VERSION:
         raise AssertionError("Real test EJS runtime does not match the packaged dependency pin")

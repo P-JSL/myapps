@@ -61,7 +61,7 @@ except ImportError:
     missav = importlib.util.module_from_spec(_missav_spec)
     _missav_spec.loader.exec_module(missav)
 
-# PyPI normalizes the upstream 2026.12.06 release to 2026.12.6 in wheel metadata.
+# The wheel filename may normalize the upstream date version differently from METADATA.
 YT_DLP_VERSION = "2026.12.6"
 EJS_VERSION = "0.9.0"
 DENO_VERSION = "2.9.8"
@@ -74,6 +74,20 @@ MANIFEST_EXTENSIONS = frozenset(("m3u8", "mpd"))
 VIDEO_ID = re.compile(r"[A-Za-z0-9_-]{11}\Z")
 JOB_ID = re.compile(r"[0-9a-f]{32}\Z")
 _DEPENDENCY_LOCK = threading.Lock()
+
+
+def _same_release_version(actual: str, expected: str) -> bool:
+    """Compare numeric release components, permitting zero-padded date fields only."""
+    pattern = r"[0-9]{1,4}(?:\.[0-9]{1,4}){2}"
+    return (isinstance(actual, str) and isinstance(expected, str)
+            and re.fullmatch(pattern, actual) is not None
+            and re.fullmatch(pattern, expected) is not None
+            and tuple(map(int, actual.split("."))) == tuple(map(int, expected.split("."))))
+
+
+def _downloader_versions_match() -> bool:
+    return (_same_release_version(importlib.metadata.version("yt-dlp"), YT_DLP_VERSION)
+            and importlib.metadata.version("yt-dlp-ejs") == EJS_VERSION)
 
 
 class EngineError(Exception):
@@ -277,7 +291,7 @@ def preload_downloader(app_root: str | Path) -> bool:
     dependency error when a download is requested, rather than hiding the GUI.
     """
     try:
-        if importlib.metadata.version("yt-dlp") != YT_DLP_VERSION or importlib.metadata.version("yt-dlp-ejs") != EJS_VERSION:
+        if not _downloader_versions_match():
             return False
         specification = importlib.util.find_spec("yt_dlp")
         if specification is None or specification.origin is None:
@@ -556,7 +570,7 @@ class Engine:
     def _dependencies(self, youtube: bool, cancel: threading.Event):
         _check_cancel(cancel)
         try:
-            if importlib.metadata.version("yt-dlp") != YT_DLP_VERSION or importlib.metadata.version("yt-dlp-ejs") != EJS_VERSION:
+            if not _downloader_versions_match():
                 raise EngineError("내장 다운로더 버전이 일치하지 않습니다. 데스크톱 ZIP 전체를 다시 압축 해제하세요.")
             with _DEPENDENCY_LOCK:
                 import yt_dlp
@@ -1206,7 +1220,7 @@ def _extract_worker() -> int:
         import yt_dlp
         from yt_dlp.globals import plugin_dirs
         plugin_dirs.value = []
-        if importlib.metadata.version("yt-dlp") != YT_DLP_VERSION or importlib.metadata.version("yt-dlp-ejs") != EJS_VERSION:
+        if not _downloader_versions_match():
             raise EngineError("내장 다운로더 버전이 일치하지 않습니다. 데스크톱 ZIP 전체를 다시 압축 해제하세요.")
         _trusted_file(Path(yt_dlp.__file__).absolute(), engine.app_root / "runtime" / "python" / "Lib" / "site-packages")
         # Any incidental console output is discarded; stdout is a JSON-only pipe.
