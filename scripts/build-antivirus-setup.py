@@ -3,7 +3,7 @@ import argparse
 import hashlib
 import json
 import os
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import re
 import shutil
 import subprocess
@@ -11,6 +11,29 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 NATIVE = ROOT / "native"
+
+
+def stage_python_runtime(app, files, target):
+    prefix = "runtime/python/"
+    runtime = (app / "runtime/python").resolve()
+    for name, expected in files.items():
+        if not name.startswith(prefix):
+            continue
+        relative = PurePosixPath(name[len(prefix):])
+        if relative.is_absolute() or not relative.parts or ".." in relative.parts or "\\" in name or ":" in name:
+            raise ValueError(f"Invalid runtime path: {name}")
+        if relative.parts[:2] == ("Lib", "site-packages") or relative.parts[0] == "Scripts":
+            continue
+        file = runtime.joinpath(*relative.parts)
+        if file.is_symlink() or not file.resolve().is_relative_to(runtime):
+            raise ValueError(f"Unexpected link in Python runtime: {relative}")
+        destination = target.joinpath(*relative.parts)
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(file, destination)
+        with destination.open("rb") as stream:
+            digest = hashlib.file_digest(stream, "sha256").hexdigest()
+        if expected != digest:
+            raise ValueError(f"Runtime file differs from the verified desktop archive: {relative}")
 
 
 def build(app, output):
@@ -27,22 +50,7 @@ def build(app, output):
     output.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="my-video-app-antivirus-") as temporary:
         stage = Path(temporary)
-        runtime = app / "runtime/python"
-        for file in runtime.rglob("*"):
-            relative = file.relative_to(runtime)
-            if relative.parts[:2] == ("Lib", "site-packages") or relative.parts[0] == "Scripts":
-                continue
-            if file.is_symlink():
-                raise ValueError(f"Unexpected link in Python runtime: {relative}")
-            if not file.is_file():
-                continue
-            with file.open("rb") as stream:
-                digest = hashlib.file_digest(stream, "sha256").hexdigest()
-            if manifest["files"].get(f"runtime/python/{relative.as_posix()}") != digest:
-                raise ValueError(f"Runtime file differs from the verified desktop archive: {relative}")
-            destination = stage / "runtime" / relative
-            destination.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(file, destination)
+        stage_python_runtime(app, manifest["files"], stage / "runtime")
         if not all((stage / "runtime" / file).is_file() for file in ("python.exe", "LICENSE.txt", "Lib/os.py")):
             raise ValueError("The Python runtime or its license is missing.")
         for file in ("setup_windows.py", "antivirus_host.py", "windows_antivirus.py", "internal_scan.py"):
