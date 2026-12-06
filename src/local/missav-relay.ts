@@ -38,10 +38,26 @@ export function installMissavRelay(): void {
       if (closed) return;
       if (tab.url !== binding.page || !!tab.incognito !== chrome.extension.inIncognitoContext) throw new Error('원본 페이지가 변경됨');
       remote = chrome.tabs.connect(Number(binding.tabId), { frameId: 0, name: PAGE_SERVER + binding.manifest });
-      remote.onDisconnect.addListener(close);
+      remote.onDisconnect.addListener(() => { void chrome.runtime.lastError; close(); });
       remote.onMessage.addListener(value => { if (!closed) port.postMessage(value); });
     })().catch(close);
   });
+}
+
+function observedRendition(address: string): string {
+  if (!/\.m3u8$/i.test(address)) return address;
+  const requested = new URL(address);
+  if (requested.search) return address;
+  // A master can list an unsigned rendition while the player requests a signed
+  // URL for the same rendition. Reuse that complete URL from this document.
+  const entries = performance.getEntriesByType('resource');
+  for (let index = entries.length - 1; index >= Math.max(0, entries.length - 1500); index--) {
+    const name = entries[index]!.name;
+    if (!name.includes('?') || missavMediaURL(name) !== name) continue;
+    const candidate = new URL(name);
+    if (candidate.search && candidate.origin === requested.origin && candidate.pathname === requested.pathname) return name;
+  }
+  return address;
 }
 
 /** Content-script fetch follows the same origin/CORS rules as the playing page. */
@@ -61,7 +77,7 @@ export function installMissavPageFetch(): void {
     // A source document can set no-referrer even though its player supplies an
     // explicit referrer. Keep the CDN's required page origin on these authorized
     // job requests; never send the page path or query string.
-    const mediaFetch: typeof fetch = (address, options) => fetch(address, {
+    const mediaFetch: typeof fetch = (address, options) => fetch(typeof address === 'string' ? observedRendition(address) : address, {
       ...options, referrer: location.origin + '/', referrerPolicy: 'origin',
     });
     const close = serveFetch(chromeWire(port), mediaFetch, address => isMissavAssetURL(address, manifest), () => { removeEventListener('pagehide', hide); release(); });

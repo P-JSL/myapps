@@ -7,24 +7,24 @@
   "description": "계정·구독 없이 미디어를 감지하고 다운로드하며, 기록과 업스케일링을 브라우저 안에서 처리합니다.",
   "minimum_chrome_version": "120",
   "background": {
-    "service_worker": "assets/a1d2da938f60a5d9d942a99b9af3b47d.js",
+    "service_worker": "assets/8859e0e96f194c9d1f278974c16a3080.js",
     "type": "module"
   },
   "action": {
     "default_title": "My Video App",
-    "default_popup": "assets/3f935fedc9e9717390ca1b94eea713a5.html",
+    "default_popup": "assets/d4e48ac83dab16a270f0761a5670129e.html",
     "default_icon": {
-      "128": "assets/67a1affb83d8785fa14d25a94bea0115.png"
+      "128": "assets/eb8a8d6a144ddf4f9b34d9928925c91e.png"
     }
   },
   "icons": {
-    "128": "assets/67a1affb83d8785fa14d25a94bea0115.png"
+    "128": "assets/eb8a8d6a144ddf4f9b34d9928925c91e.png"
   },
   "side_panel": {
-    "default_path": "assets/5f07db104a5bda63e32eb32834312d9d.html"
+    "default_path": "assets/3f8f114d28124b24d7bcf4760195496e.html"
   },
   "options_ui": {
-    "page": "assets/5f07db104a5bda63e32eb32834312d9d.html",
+    "page": "assets/3f8f114d28124b24d7bcf4760195496e.html",
     "open_in_tab": true
   },
   "permissions": [
@@ -52,7 +52,7 @@
         "https://*/*"
       ],
       "js": [
-        "assets/25feee6bc1e5ecc101b1414662a64d46.js"
+        "assets/1a7b2fb320a2ab9f83a89cf0f5ed1270.js"
       ],
       "all_frames": true,
       "run_at": "document_idle"

@@ -399,7 +399,9 @@ async function download(item: MediaItem, options: DownloadOptions = downloadOpti
       if (startedDownload) { await stopUntrackedDownload(startedDownload); return; }
       const message = error instanceof Error ? error.message : '다운로드 오류';
       const wasCancelled = cancelled.has(entry.id) || /canceled by the user/i.test(message);
-      try { await update({ ...entry, state: wasCancelled ? 'cancelled' : 'error', error: wasCancelled ? '작업을 취소했습니다.' : message.slice(0, 500) }); }
+      const failure = item.kind === 'hls' && missavMediaURL(item.url) === item.url && /요청 실패 \(403\)$/.test(message)
+        ? message + '. 원본 MissAV 탭을 새로고침해 영상을 재생한 뒤, 새로 감지된 주소로 다시 시도하세요.' : message;
+      try { await update({ ...entry, state: wasCancelled ? 'cancelled' : 'error', error: wasCancelled ? '작업을 취소했습니다.' : failure.slice(0, 500) }); }
       catch { await storageFailureNotice(entry, '작업 상태를 저장하지 못했습니다. 로컬 저장소 상태를 확인한 뒤 다시 시도하세요.'); }
       finally {
         await dispose(entry.id).catch(() => {}); cancelled.delete(entry.id);

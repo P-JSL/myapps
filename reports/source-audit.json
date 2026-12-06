@@ -76,7 +76,7 @@
     "src/local/antivirus.ts": "93f0e263b6de9e885b4b220cfcc9edf8cebc84ee505560db67fc59bb39bb6e3f",
     "src/local/assets.ts": "c0aeef5bec7186e64d1160b17765ad0ed22880410e0c7f19151a5ee345cb9a25",
     "src/local/background-standard.ts": "fefe58b900d93ca018670005d6f39d19dff32d524c0aa6d7140f64f7818b3eda",
-    "src/local/background.ts": "ab24a63344107621c954e2caa7365b33fcbbead8f099a569743127003dcc9b6c",
+    "src/local/background.ts": "fbd2849b60becb684873213deb051ffa8930bea82bac60c50cc8fb2e7ad86002",
     "src/local/byte-assembly.ts": "e606342bc7097df6da427e10fa404a357f5d992931f01ee2f6f257a95077425c",
     "src/local/collect-standard.ts": "eb36555aa3441a421eafab00d1f449d09fd3d72aac5144a665894c95c00cce2a",
     "src/local/collect.ts": "255c8edad097a0aba6d236d3b4f9a016b85f10fee562759d4d7ed68dfeae9c9a",
@@ -90,20 +90,21 @@
     "src/local/media-copy.ts": "4e98253a9d0c547e2e876fa30970cfa7e4eab074e986d7c0d36fd1ada887a4bb",
     "src/local/media-file.ts": "1909efaf0c12135ca0dffffa7d9fdd1c6691e6f348494bec6b708cfe0a54c13b",
     "src/local/missav-context.ts": "92ca1cd9e5ec9527f4d5a5fbcd4836664e8139e10eef46998a956399db8302e8",
-    "src/local/missav-relay.ts": "9b060c94263be5ffd36edf0eab4c879a0bbc8042018683e70d5d3eddb3a8cd8f",
+    "src/local/missav-relay.ts": "fd9212a1aae12985f241a82e8a1be9ae19edd0ef75ab3fb791e78e498510c68a",
     "src/local/missav.ts": "def23a9588dc0c735843ca128eca0edc59ace253338ac360b98a6fffa51c6d14",
     "src/local/model.ts": "fd69fdbfad878d4c83027ec6625f5da81fe928bd1df63ccf4901d3a6434d48b3",
     "src/local/network.ts": "95e16459bef38a35aff6a7186162ccae93783463a91e79a157c260fce5137039",
     "src/local/offscreen.ts": "6b755931141c4cc3a5799b73e77436353bfd715c801698e92ee2d5ccfd80c131",
     "src/local/page-fetch.ts": "c2eefc0d916c02645974f4c25cc511cfbab382708705198daf2d4d2d13870569",
     "src/local/parallel-download.ts": "ca6d0c055a456508c267fbb2c3ad8ca0b837b85a123bf6edb6fdf76e2e1c57e4",
-    "src/local/popup.ts": "ee104985d2f8ad45d2fc0f30bd9948728a3a37dbd011f2b768f79a207530bee4",
+    "src/local/popup.ts": "556fb6bf1d500fe89a3975227c09852e2c1f85d10114a53004f11041671d6706",
     "src/local/preferences.ts": "f2cb22149e84490d22a2a2106f7d87dfa48aa4902e09c72b6d4665814aeb82a1",
     "src/local/queue.ts": "70e7d979c58b9ff25031798d76a72e03e97d1d18917b1dad62a92be48b495def",
+    "src/local/requests.ts": "fcda23ad54ceb3f4219a1cadab3ea0fe3578c4f7c4fd7009e34dbf7ad95403fd",
     "src/local/security-preferences.ts": "338bec94ac2fd74d9369fc00767073e99eca089e027a3ce82d34c20297b510f5",
     "src/local/stream-worker.ts": "ad8bb9e7e4f20dc006c54e74987a349b75b276ec2d2e5279526f878f6f2d522d",
     "src/local/transport.ts": "8ffac2103d76a6e6d7425478bf95c7f9ddb013f236f283a176e1164124e4ea76",
-    "src/local/ui.ts": "1d6d7620fe65ce17782f66e358e3adf2ed1074f62ad3051101d207233b05f113",
+    "src/local/ui.ts": "8681f4a73481cef605162a5aea1d5b9bbdb0155ac08bc10cb861e3bb8f89a9ea",
     "src/security/decoder-policy.ts": "d22a0691c9dd496591cc7e8af410139d395f507620405ce25c93e1f138d429fb",
     "src/security/file-digest.ts": "2f2457749315bc599b1a3b0fbcb954abbe28076be99769366327bb34c8834599",
     "src/security/internal-scan.ts": "24580b291a7740c3a81c0fdd059cd4ec6efdcd5ad150757e288a8f481adfc7c4",
@@ -148,7 +149,7 @@
     "tests/encryption.test.mjs": "14f3acceb2051eacbf70d8f8703e4c9646c2dadc5219d52ecc039082341d0d00",
     "tests/engine-cipher.test.mjs": "af6cb495f4bb04b64173915bd889236c19cb80ea675b357106f77a68883b4d5f",
     "tests/extension-live-browser.mjs": "c3fcd31b10762e2ad5120a4deb768b3b230901b47bb63941ab6020ff15b0f219",
-    "tests/extension-ui-installed-browser.mjs": "e5f066df1482a0e5667fecca8b96a2222c0c65a92f95049e81bce213b6793537",
+    "tests/extension-ui-installed-browser.mjs": "7a70c4676a2610316e2fccb834c9b11ae224a0005357836588b0e126a6690506",
     "tests/extension-without-youtube.test.ts": "243c1f3b554e3545a6b891a16bf81fb31455ed8dc39ab9f736db2cb937391a89",
     "tests/features.test.ts": "df875e43caf4b869ae65feba293278e3932a069768c90f90e7411bd2b65cacc0",
     "tests/file-digest.test.ts": "90ace33d61c2c7a21ef4252496543cea2af364c3a9ba695087fe9ba4b3d2eee6",
@@ -169,7 +170,7 @@
     "tests/missav-build.test.ts": "c092b132a580ff7346c468a623cdc9eb77bb3d47dd808988dab647617db74560",
     "tests/missav-collector.test.ts": "737ad5bea9f296efcb698023121b714e11e4886da4719432498510fd9f422a00",
     "tests/missav-context.test.ts": "1870219b0e1f3c47f600a1782cfa3959dd972f8cf1b1aa3434782e9a9c3c8b77",
-    "tests/missav-installed-browser.mjs": "3e4500d757ff992553b954a2b8278d7a5c3e745a5eda6bd10d2f9183d95ba923",
+    "tests/missav-installed-browser.mjs": "561d1164c2e867457051f8d3cb695929d8eaf89ee067ecfebd5dbe5503e5c514",
     "tests/missav-request-url.test.ts": "881a0c8aed7d92aa4d3ccad9e0aaafaab83491ffdc840886d17fd1e204d14e14",
     "tests/missav.test.ts": "9b093d4c39ffa40e3d4e4d1b92708c0e5ea24fe026a487b86fdb861aeca67bde",
     "tests/missav_fixture_server.mjs": "5cc209f4ffadf4e20107e697f9b6089c24514e61fb2704b057d9aac381a57f5a",
@@ -205,7 +206,7 @@
     "tests/worker-input-audit.mjs": "12645b4ae989474b2a8edabdb5ea3fe960586e14efcf9e850299f2cb8429a148",
     "tsconfig.json": "a447c838b1d18d1c8500c2dc125198660e6a600dde1bceed697a58c186758529"
   },
-  "moduleCount": 46,
+  "moduleCount": 47,
   "entryCount": 9,
   "vendorEntryCount": 2,
   "vendorEntries": [
@@ -639,6 +640,10 @@
     },
     {
       "from": "src/local/popup.ts",
+      "to": "src/local/requests.ts"
+    },
+    {
+      "from": "src/local/popup.ts",
       "to": "src/security/validation.ts"
     },
     {
@@ -648,6 +653,14 @@
     {
       "from": "src/local/preferences.ts",
       "to": "src/shared/media.ts"
+    },
+    {
+      "from": "src/local/requests.ts",
+      "to": "src/local/model.ts"
+    },
+    {
+      "from": "src/local/requests.ts",
+      "to": "src/security/validation.ts"
     },
     {
       "from": "src/local/stream-worker.ts",
@@ -708,6 +721,10 @@
     {
       "from": "src/local/ui.ts",
       "to": "src/local/preferences.ts"
+    },
+    {
+      "from": "src/local/ui.ts",
+      "to": "src/local/requests.ts"
     },
     {
       "from": "src/local/ui.ts",

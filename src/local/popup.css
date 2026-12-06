@@ -28,6 +28,7 @@ main{flex:1;min-height:0;overflow:hidden}
 .waiting h1{margin:0;font-size:22px;line-height:1.45;font-weight:650;letter-spacing:-.7px;color:#eef3f5}
 .waiting-description{margin:10px 0 0;font-size:12px;line-height:1.8;color:var(--muted);word-break:keep-all}
 .notices{flex:none;padding:0 14px}
+.notices #reload-source{margin:0 0 8px;padding:6px 10px;border-radius:7px;font-size:11px;font-weight:600}
 #status{font-size:11px;line-height:1.5;margin:0 0 8px;padding:8px 10px;max-height:80px;overflow:auto;border:1px solid var(--border);border-radius:8px;background:#19232a;color:#b8cbd2;overflow-wrap:anywhere}
 #status[data-tone=error]{border-color:#714849;background:#352427;color:#f0bbba}
 #status[data-tone=warning]{border-color:#6a5634;background:#302b21;color:#e9cea0}

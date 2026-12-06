@@ -1,9 +1,10 @@
 import { appStorage, DOWNLOAD_OPTIONS_KEY } from '../data/database.ts';
 import { record } from '../security/validation.ts';
-import { SCOPE, isActiveHistoryState, isHistory, type HistoryItem, type MediaItem } from './model.ts';
+import { isActiveHistoryState, isHistory, type HistoryItem, type MediaItem } from './model.ts';
 import { downloadOptions } from './preferences.ts';
 import { formatBytes, internalScanPresentation } from './labels.ts';
 import { mediaCopyButton } from './media-copy.ts';
+import { isMissingReceiver, requestLocal as request } from './requests.ts';
 
 function node<T extends HTMLElement>(id: string): T {
   const element = document.getElementById(id);
@@ -11,6 +12,7 @@ function node<T extends HTMLElement>(id: string): T {
   return element as T;
 }
 const status = node('status');
+const reloadSource = node<HTMLButtonElement>('reload-source');
 const pendingDownloads = new Set<string>();
 const rows = new Map<string, MediaRow>();
 let selectedOptions = downloadOptions();
@@ -27,13 +29,10 @@ interface MediaRow {
   downloadLabel: HTMLSpanElement;
   copyURL: HTMLButtonElement;
 }
-function message(text: string, tone: 'info' | 'warning' | 'error' = 'info') { status.textContent = text; status.dataset.tone = tone; status.hidden = !text; }
-function showError(error: unknown) { message(error instanceof Error ? error.message : '요청 중 오류가 발생했습니다.', 'error'); }
-async function request(type: string, data: Record<string, unknown> = {}): Promise<Record<string, unknown>> {
-  const result: unknown = await chrome.runtime.sendMessage({ scope: SCOPE, type, ...data });
-  if (!record(result) || result.ok !== true) throw new Error(record(result) && typeof result.error === 'string' ? result.error : '확장 프로그램을 다시 로드하고 페이지를 새로고침하세요.');
-  return result;
+function message(text: string, tone: 'info' | 'warning' | 'error' = 'info') {
+  status.textContent = text; status.dataset.tone = tone; status.hidden = !text; reloadSource.hidden = true;
 }
+function showError(error: unknown) { message(error instanceof Error ? error.message : '요청 중 오류가 발생했습니다.', 'error'); }
 function isMedia(value: unknown): value is MediaItem {
   return record(value) && typeof value.id === 'string' && typeof value.url === 'string'
     && typeof value.title === 'string' && typeof value.mime === 'string'
@@ -159,7 +158,18 @@ action('rescan', async () => {
   try {
     applyResult(await request('rescan'));
     message(currentItems.length ? '현재 페이지의 미디어를 다시 감지했습니다.' : '감지된 미디어가 없습니다. 영상을 재생한 뒤 다시 시도해 주세요.');
+  } catch (error) {
+    if (!isMissingReceiver(error)) throw error;
+    message('재생 페이지에 확장이 연결되지 않았습니다. 페이지를 새로고침한 뒤 영상을 재생해 주세요.', 'warning');
+    reloadSource.hidden = false;
   } finally { refreshing = false; }
+});
+action('reload-source', async () => {
+  const tab = (await chrome.tabs.query({ active: true, lastFocusedWindow: true })).find(candidate =>
+    !!candidate.incognito === chrome.extension.inIncognitoContext && candidate.id !== undefined && /^https?:/.test(candidate.url ?? ''));
+  if (tab?.id === undefined) throw new Error('영상이 열린 탭에서 확장 프로그램을 다시 열어 주세요.');
+  await chrome.tabs.reload(tab.id);
+  message('페이지를 새로고침합니다. 영상을 재생한 뒤 강제 감지를 눌러 주세요.');
 });
 const dialog = node<HTMLDialogElement>('info-dialog');
 function showInfo(report: boolean) {

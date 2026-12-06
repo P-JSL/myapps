@@ -1,10 +1,11 @@
 import { record } from '../security/validation.ts';
 import { appStorage, DOWNLOAD_OPTIONS_KEY } from '../data/database.ts';
-import { SCOPE, isHistory, type MediaItem, type HistoryItem } from './model.ts';
+import { isHistory, type MediaItem, type HistoryItem } from './model.ts';
 import { downloadOptions } from './preferences.ts';
 import { transport, transportLabel } from './transport.ts';
 import { HISTORY_STATE_LABELS, PREPARATION_STAGE_LABELS, SECURITY_STATUS_LABELS, internalScanPresentation, formatBytes } from './labels.ts';
 import { mediaCopyButton } from './media-copy.ts';
+import { requestLocal as request } from './requests.ts';
 
 function node<T extends HTMLElement>(id: string): T { const element = document.getElementById(id); if (!element) throw new Error(`Missing ${id}`); return element as T; }
 const status = node('status');
@@ -25,11 +26,6 @@ let folderSettingsBusy = false;
 let folderOpening = false;
 let folderSettingsEpoch = 0;
 let folderSettingsPending: Promise<void> | undefined;
-async function request(type: string, data: Record<string, unknown> = {}): Promise<Record<string, unknown>> {
-  const result: unknown = await chrome.runtime.sendMessage({ scope: SCOPE, type, ...data });
-  if (!record(result) || result.ok !== true) throw new Error(record(result) && typeof result.error === 'string' ? result.error : '확장 프로그램을 다시 로드하고 페이지를 새로고침하세요.');
-  return result;
-}
 function error(value: unknown) { hasError = true; status.textContent = value instanceof Error ? value.message : '요청 중 오류가 발생했습니다.'; }
 function folderControls() {
   const confirmed = folderConfirmed === true;

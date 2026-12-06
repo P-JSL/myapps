@@ -44,12 +44,19 @@ try {
     const fixture = [...fixtures.values()].find(value => url.pathname.startsWith('/' + value.uuid + '/'));
     assert(fixture);
     const headers = await request.allHeaders();
+    const segment = url.pathname.endsWith('.ts');
+    const master = fixture.master && url.href === fixture.master;
+    const currentRendition = url.href === fixture.url;
+    const unsignedRendition = fixture.master && url.href === fixture.url.split('?')[0];
+    const mediaPlaylist = '#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXTINF:1,\n';
+    const body = master ? '#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1000000,RESOLUTION=1920x1080\n1080p/video.m3u8\n'
+      : mediaPlaylist + (fixture.master && currentRendition ? 'clip.ts?token=Current' : 'clip.ts') + '\n#EXT-X-ENDLIST\n';
     const allowed = headers.origin === 'https://missav123.com' && headers.referer === 'https://missav123.com/'
-      && !fixture.fail && (url.pathname.endsWith('.ts') || request.url() === fixture.url);
+      && !fixture.fail && (segment ? !fixture.master || url.search === '?token=Current' : master || currentRendition || unsignedRendition);
     const status = allowed ? 200 : 403;
     requests.push({ phase, pathname: url.pathname, origin: headers.origin, referer: headers.referer, status });
     await route.fulfill({ status, headers: { 'Access-Control-Allow-Origin': '*', 'Content-Type': url.pathname.endsWith('.ts') ? 'video/mp2t' : 'application/vnd.apple.mpegurl' },
-      body: allowed ? (url.pathname.endsWith('.ts') ? clip : '#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXTINF:1,\nclip.ts\n#EXT-X-ENDLIST\n') : 'Forbidden' });
+      body: allowed ? (segment ? clip : body) : 'Forbidden' });
   });
   const worker = context.serviceWorkers()[0] || await context.waitForEvent('serviceworker', { timeout: 15_000 });
   extensionId = new URL(worker.url()).hostname;
@@ -60,10 +67,11 @@ try {
   assert.equal((await request('confirm-download-folder', { confirmed: true })).ok, true);
   assert.equal(await worker.evaluate(() => chrome.runtime.getManifest().version), version);
 
-  async function openFixture(index, signed = false) {
+  async function openFixture(index, signed = false, protectedMaster = false) {
     const slug = `owned-runtime-${index}`;
     const uuid = `a1b2c3d4-1234-5678-abcd-${String(index).padStart(12, '0')}`;
     const fixture = { uuid, url: `https://surrit.com/${uuid}/1080p/video.m3u8${signed ? '?sig=New%2FExact' : ''}`, fail: false };
+    if (protectedMaster) fixture.master = `https://surrit.com/${uuid}/playlist.m3u8`;
     fixtures.set(slug, fixture);
     const page = await context.newPage(); page.on('pageerror', error => errors.push(error.message));
     phase = 'source-' + index;
@@ -112,6 +120,7 @@ try {
   phase = 'forced-403'; fixture.config.fail = true;
   const failed = await start('download', { id: fixture.media.id });
   assert.equal(failed.state, 'error'); assert.match(failed.error, /403/);
+  assert.match(failed.error, /원본 MissAV 탭을 새로고침/);
   fixture.config.fail = false; phase = 'retry';
   await saved(await start('retry', { id: failed.id }));
   checks.push('an actual HTTP 403 history item retries through its original page and saves valid MP4'); await fixture.page.close();
@@ -134,6 +143,17 @@ try {
   const stale = fixture.url.replace('New%2FExact', 'Expired%2FExact');
   await saved(await start('download-url', { url: stale }));
   checks.push('a stale signed URL is replaced by the intact currently observed URL'); await fixture.page.close();
+
+  fixture = await openFixture(7, true, true);
+  phase = 'pasted-master';
+  const firstRequest = requests.length;
+  await saved(await start('download-url', { url: fixture.config.master }));
+  const masterRequests = requests.slice(firstRequest);
+  assert(masterRequests.some(value => value.pathname.endsWith('/playlist.m3u8') && value.status === 200));
+  assert(masterRequests.some(value => value.pathname.endsWith('/clip.ts') && value.status === 200));
+  assert(masterRequests.every(value => value.status === 200));
+  checks.push('pasted master uses the signed rendition observed in playback and saves its protected segment');
+  await fixture.page.close();
 
   assert(requests.filter(value => value.status === 200).every(value => value.origin === 'https://missav123.com' && value.referer === 'https://missav123.com/'));
   assert.deepEqual(errors, []);

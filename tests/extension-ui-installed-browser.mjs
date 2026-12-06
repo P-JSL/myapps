@@ -59,14 +59,19 @@ try {
   context = await chromium.launchPersistentContext(profile, {
     ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {}),
     channel: 'chromium', headless: true, acceptDownloads: true, ignoreDefaultArgs: ['--disable-extensions'],
-    args: ['--no-sandbox', `--disable-extensions-except=${path.join(root, 'extensions', variant)}`, `--load-extension=${path.join(root, 'extensions', variant)}`],
+    args: ['--no-sandbox', '--enable-unsafe-extension-debugging'],
   });
   browserVersion = context.browser().version();
+  // Pages already open when an extension loads have no content script until a navigation.
+  const page = context.pages()[0];
+  await page.goto(origin + '/page');
   const cdp = await context.browser().newBrowserCDPSession();
+  const { id } = await cdp.send('Extensions.loadUnpacked', { path: path.join(root, 'extensions', variant) });
   await cdp.send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: path.join(output, 'downloads'), eventsEnabled: true });
   context.on('page', page => page.on('pageerror', error => errors.push(error.message)));
-  const worker = context.serviceWorkers()[0] || await context.waitForEvent('serviceworker', { timeout: 15_000 });
-  extensionId = new URL(worker.url()).hostname;
+  const isInstalledWorker = worker => new URL(worker.url()).hostname === id;
+  if (!context.serviceWorkers().some(isInstalledWorker)) await context.waitForEvent('serviceworker', { predicate: isInstalledWorker, timeout: 15_000 });
+  extensionId = id;
   const base = `chrome-extension://${extensionId}/`;
   ui = await context.newPage();
   await ui.addLocatorHandler(ui.locator('#security-dialog[open]'), async () => {
@@ -107,9 +112,26 @@ try {
     await ui.locator('#url-form button[type="submit"]').click();
   }
 
-  const page = await context.newPage(); await page.goto(origin + '/page');
-  await until(async () => (await state()).items?.find(item => item.url === origin + '/detected.mp4'), 'Installed collector did not detect the video');
   popup = await context.newPage(); await popup.goto(base + build.assetMap['local/popup.html']);
+  await page.bringToFront();
+  const clickPopup = id => popup.locator('#' + id).evaluate(button => button.click());
+  const initialNavigation = await page.evaluate(() => performance.timeOrigin);
+  const reloadSource = popup.locator('#reload-source');
+  await until(async () => {
+    if (await reloadSource.isVisible()) return true;
+    await clickPopup('rescan');
+  }, 'An already open tab should get a reload action');
+  assert.match(await popup.locator('#status').textContent(), /재생 페이지에 확장이 연결되지 않았습니다/);
+  assert.equal(await page.evaluate(() => performance.timeOrigin), initialNavigation);
+  await Promise.all([page.waitForEvent('load'), clickPopup('reload-source')]);
+  assert.notEqual(await page.evaluate(() => performance.timeOrigin), initialNavigation);
+  await until(async () => {
+    if ((await popup.locator('#status').textContent()).includes('미디어를 다시 감지했습니다')) return true;
+    await clickPopup('rescan');
+  }, 'The receiver should answer after the source tab reloads');
+  assert.equal(await reloadSource.isVisible(), false);
+  checks.push('force scan offers a reload on an existing tab and detects media after the user reloads it');
+
   await popup.locator('#media [data-action="download"]').first().click();
   await finished(origin + '/detected.mp4');
   await popup.screenshot({ path: path.join(output, 'popup.png'), fullPage: true });
