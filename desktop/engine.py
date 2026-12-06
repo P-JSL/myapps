@@ -927,8 +927,11 @@ class Engine:
 
     def _download(self, request: DownloadRequest, progress: Callable[[DownloadProgress], None],
                   cancel: threading.Event, job_id: str, activity_state: dict) -> DownloadResult:
+        validation_started = time.monotonic()
         url, youtube, folder, request_digest = self._validate_request(request)
+        self._log("download.progress", job_id=job_id, stage="validation", outcome="success", duration_ms=(time.monotonic() - validation_started) * 1000)
         activity_state["phase"] = "storage"
+        storage_started = time.monotonic()
         title = ""
         directory = None
         leases = ExitStack()
@@ -951,11 +954,13 @@ class Engine:
             self._active.add(job_id)
             self._private_urls[job_id] = url
 
+        self._log("download.progress", job_id=job_id, stage="storage", outcome="success", duration_ms=(time.monotonic() - storage_started) * 1000)
         last_log_stage = None
         last_log_time = 0.0
+        last_log_bucket = None
 
         def emit(stage, **fields):
-            nonlocal last_log_stage, last_log_time
+            nonlocal last_log_stage, last_log_time, last_log_bucket
             with progress_lock:
                 if stage != "waiting":
                     self._progress_local.stage = stage
@@ -963,8 +968,10 @@ class Engine:
                 downloaded = fields.get("downloaded")
                 if type(downloaded) is int and downloaded >= 0:
                     activity_state["downloaded"] = downloaded
-                if stage != last_log_stage or now - last_log_time >= 5:
-                    last_log_stage, last_log_time = stage, now
+                percent = fields.get("percent")
+                bucket = int(percent // 10) if type(percent) in (int, float) and 0 <= percent <= 100 else None
+                if stage != last_log_stage or bucket != last_log_bucket or now - last_log_time >= 5:
+                    last_log_stage, last_log_time, last_log_bucket = stage, now, bucket
                     self._log("download.progress", job_id=job_id, stage=stage,
                               **{key: value for key, value in fields.items()
                                  if key in ("percent", "downloaded", "total", "speed", "eta")})

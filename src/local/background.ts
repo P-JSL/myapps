@@ -3,6 +3,7 @@ import { isMissavPage, missavMediaURL, missavVideoId } from './missav.ts';
 import { bindMissavJob, unbindMissavJob, installMissavRelay } from './missav-relay.ts';
 import { recoverMissavContext } from './missav-context.ts';
 import { appStorage } from '../data/database.ts';
+import { actionTracked, activityError, logActivity, logHistory, readActivity, progressDue } from './activity.ts';
 installMissavRelay();
 import { offerUpscale, revokeDownloadOffers, authorizeDownloadOffers } from '../upscale/completion.ts';
 import { jobs } from '../upscale/storage.ts';
@@ -87,12 +88,13 @@ function updatePrivate(item: HistoryItem) {
   for (const row of retained) privateHistory.set(row.id, row);
 }
 async function update(item: HistoryItem, onlyIfPreparing = false): Promise<void> {
-  if (item.incognito) { if (!onlyIfPreparing || privateHistory.get(item.id)?.state === 'preparing') updatePrivate(item); return; }
+  if (item.incognito) { const previous = privateHistory.get(item.id); if (!onlyIfPreparing || previous?.state === 'preparing') { updatePrivate(item); await logHistory(item, previous); } return; }
   await navigator.locks.request('my-video-app-history', async () => {
     const current = await history();
     if (onlyIfPreparing && current.find(row => row.id === item.id)?.state !== 'preparing') return;
     const existing = current.filter(row => !row.incognito && row.id !== item.id);
     await appStorage.set({ [HISTORY_KEY]: [item, ...existing] });
+    await logHistory(item, current.find(row => row.id === item.id));
   });
 }
 async function change(id: string, edit: (item: HistoryItem) => HistoryItem | undefined): Promise<HistoryItem | undefined> {
@@ -102,6 +104,7 @@ async function change(id: string, edit: (item: HistoryItem) => HistoryItem | und
     const next = edit(current); if (!next) return undefined;
     if (next.incognito) updatePrivate(next);
     else await appStorage.set({ [HISTORY_KEY]: rows.filter(row => !row.incognito).map(row => row.id === id ? next : row) });
+    await logHistory(next, current);
     return next;
   });
 }
@@ -458,7 +461,10 @@ async function listMedia(tabId: number | undefined) {
   const progress = await Promise.all(rows.map(async row => {
     if (row.state !== 'downloading' || row.downloadId === undefined) return row;
     const download = (await chrome.downloads.search({ id: row.downloadId }).catch(() => []))[0];
-    return download ? { ...row, receivedBytes: download.bytesReceived, totalBytes: download.totalBytes } : row;
+    if (!download) return row;
+    const next = { ...row, receivedBytes: download.bytesReceived, totalBytes: download.totalBytes };
+    await logHistory(next, row);
+    return next;
   }));
   return { ok: true, items, history: progress, tabId };
 }
@@ -490,6 +496,16 @@ export async function handleLocalMessage(value: unknown, sender: chrome.runtime.
     return { ok: true };
   }
   if (!trustedUI(sender, chrome.runtime.id, chrome.runtime.getURL(''))) throw new Error('확장 화면에서만 사용할 수 있습니다.');
+  if (value.type === 'activity-list' || value.type === 'activity-report') {
+    if (sender.tab?.incognito !== undefined && sender.tab.incognito !== chrome.extension.inIncognitoContext) throw new Error('다른 브라우징 모드의 로그에는 접근할 수 없습니다.');
+    if (value.type === 'activity-list') return { ok: true, ...await readActivity() };
+    if (sender.url !== chrome.runtime.getURL('upscale/index.html') && !sender.url?.startsWith(chrome.runtime.getURL('upscale/index.html') + '?')) throw new Error('미디어 도구에서만 사용할 수 있습니다.');
+    const fields = { jobId: value.jobId, stage: value.stage, mode: value.mode, percent: value.percent, loaded: value.loaded, durationMs: value.durationMs, level: value.event === 'processing.failed' ? 'ERROR' : 'INFO', errorType: value.errorType };
+    if (value.event === 'processing.stage' || value.event === 'processing.failed' || value.event === 'processing.progress') {
+      if (value.event !== 'processing.progress' || (typeof value.jobId === 'string' && /^[a-f0-9-]{36}$/.test(value.jobId) && progressDue(value.jobId, 'processing', typeof value.percent === 'number' && Number.isFinite(value.percent) ? value.percent : undefined))) await logActivity(value.event, fields);
+    }
+    return { ok: true };
+  }
   if (['download-folder-settings', 'open-download-folder-settings', 'confirm-download-folder', 'prepare-output-save'].includes(value.type)) {
     if (sender.tab?.incognito !== undefined && sender.tab.incognito !== chrome.extension.inIncognitoContext) throw new Error('다른 브라우징 모드의 다운로드 폴더 설정에는 접근할 수 없습니다.');
     if (value.type === 'open-download-folder-settings') {
@@ -577,9 +593,25 @@ export async function handleLocalMessage(value: unknown, sender: chrome.runtime.
   if (value.type === 'upscale') { await chrome.tabs.create({ url: chrome.runtime.getURL('upscale/index.html') }); return { ok: true }; }
   throw new Error('지원하지 않는 요청입니다.');
 }
+chrome.runtime.onStartup?.addListener(() => { void logActivity('app.start'); });
+chrome.runtime.onInstalled?.addListener(() => { void logActivity('app.start'); });
 chrome.runtime.onMessage.addListener((value: unknown, sender, reply) => {
   if (!record(value) || value.scope !== SCOPE) return false;
-  void handleLocalMessage(value, sender).then(reply).catch((error: unknown) => reply({ ok: false, error: error instanceof Error ? error.message : '요청 오류' }));
+  const action = value.type;
+  const tracked = actionTracked(action) && trustedUI(sender, chrome.runtime.id, chrome.runtime.getURL('')) &&
+    (sender.tab?.incognito === undefined || sender.tab.incognito === chrome.extension.inIncognitoContext);
+  const started = Date.now();
+  void (async () => {
+    if (tracked) await logActivity('action.begin', { action, jobId: value.id });
+    try {
+      const result = await handleLocalMessage(value, sender);
+      if (tracked) await logActivity('action.end', { action, jobId: value.id, durationMs: Date.now() - started });
+      reply(result);
+    } catch (error: unknown) {
+      if (tracked) await logActivity('action.failed', { action, jobId: value.id, level: 'ERROR', errorType: activityError(error), durationMs: Date.now() - started });
+      reply({ ok: false, error: error instanceof Error ? error.message : '요청 오류' });
+    }
+  })();
   return true;
 });
 // Capture attempted playlists and let successful responses take precedence.

@@ -361,10 +361,36 @@ async function refresh() {
   } finally { refreshing = false; }
 }
 function show(history: boolean) {
+  node('activity-view').hidden = true; node('activity-tab').setAttribute('aria-pressed', 'false');
   node('media-view').hidden = history; node('history-view').hidden = !history;
   node('media-tab').setAttribute('aria-pressed', String(!history)); node('history-tab').setAttribute('aria-pressed', String(history));
   void refresh().catch(error);
 }
+let activityRefreshing = false;
+async function refreshActivity() {
+  if (activityRefreshing || node('activity-view').hidden) return;
+  activityRefreshing = true;
+  try {
+    const result = await request('activity-list');
+    const rows = Array.isArray(result.rows) ? result.rows.filter(record) : [];
+    const shown = node<HTMLInputElement>('activity-errors').checked ? rows.filter(row => row.level === 'WARNING' || row.level === 'ERROR') : rows;
+    node<HTMLTextAreaElement>('activity-text').value = shown.map(row => JSON.stringify(row)).join('\n');
+    node('activity-status').textContent = `${shown.length}개 / ${rows.length}개 · ${result.privateMode ? '시크릿 세션 메모리' : '로컬 최대 1,000건'}${result.storageFailed ? ' · 로그 저장 실패 (일부 메모리 보관)' : ''}`;
+  } catch { node('activity-status').textContent = '로그를 불러오지 못했습니다.'; }
+  finally { activityRefreshing = false; }
+}
+function showActivity() {
+  node('media-view').hidden = true; node('history-view').hidden = true; node('activity-view').hidden = false;
+  node('media-tab').setAttribute('aria-pressed', 'false'); node('history-tab').setAttribute('aria-pressed', 'false'); node('activity-tab').setAttribute('aria-pressed', 'true');
+  void refreshActivity();
+}
+node('activity-tab').addEventListener('click', showActivity);
+node('activity-refresh').addEventListener('click', () => { void refreshActivity(); });
+node('activity-errors').addEventListener('change', () => { void refreshActivity(); });
+node('activity-copy').addEventListener('click', () => {
+  const field = node<HTMLTextAreaElement>('activity-text');
+  void navigator.clipboard.writeText(field.value).then(() => { node('activity-status').textContent = '표시된 로그를 복사했습니다.'; }).catch(() => { field.focus(); field.select(); node('activity-status').textContent = '선택된 로그를 직접 복사하세요.'; });
+});
 node('media-tab').addEventListener('click', () => show(false));
 node('history-tab').addEventListener('click', () => show(true));
 node('refresh').addEventListener('click', () => { hasError = false; void refresh().catch(error); void refreshDatabaseStatus(); });
@@ -486,10 +512,11 @@ node('url-form').addEventListener('submit', event => {
     hasError = false; status.textContent = '파일을 준비하고 있습니다.'; show(true);
   }).catch(error);
 });
-const timer = setInterval(() => { if (!document.hidden) void refresh().catch(error); }, 2000);
+const timer = setInterval(() => { if (!document.hidden) { void refresh().catch(error); void refreshActivity(); } }, 2000);
 addEventListener('pagehide', () => clearInterval(timer), { once: true });
 void refreshDatabaseStatus();
-if (new URL(location.href).searchParams.get('view') === 'history') show(true);
+if (new URL(location.href).searchParams.get('view') === 'activity') { showActivity(); void refresh().catch(error); }
+else if (new URL(location.href).searchParams.get('view') === 'history') show(true);
 else void refresh().catch(error);
 if (new URL(location.href).searchParams.get('setup') === 'downloads') {
   const section = node('download-folder'); section.scrollIntoView({ block: 'start' }); section.focus({ preventScroll: true });

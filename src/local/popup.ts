@@ -146,6 +146,7 @@ function action(id: string, run: () => Promise<unknown>) {
 }
 action('settings', () => openApp());
 action('history', () => openApp(true));
+action('activity', () => chrome.tabs.create({ url: chrome.runtime.getURL('local/index.html?view=activity') }));
 action('review-summary', () => openApp(true));
 action('folder', async () => { await chrome.downloads.showDefaultFolder(); });
 action('upscale', async () => { await request('upscale'); });

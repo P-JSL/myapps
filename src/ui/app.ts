@@ -4,6 +4,8 @@ import { MIME, processedName, processingOptions, type TrackInfo } from '../upsca
 import { record } from '../security/validation.ts';
 import { appStorage } from '../data/database.ts';
 import { SCOPE } from '../local/model.ts';
+import { requestLocal } from '../local/requests.ts';
+import { activityError } from '../local/activity.ts';
 
 function element<T extends HTMLElement>(id: string): T { const node = document.getElementById(id); if (!node) throw new Error(`Missing element: ${id}`); return node as T; }
 const fileInput = element<HTMLInputElement>('file');
@@ -24,6 +26,14 @@ let worker: Worker | undefined;
 let watchdog: ReturnType<typeof setTimeout> | undefined;
 let output: { url: string; filename: string } | undefined;
 let offerTouched = false;
+let activityId: string | undefined;
+let activityStarted = 0;
+let activityMode = '';
+let lastActivityPercent = -10;
+function reportActivity(event: 'processing.stage' | 'processing.progress' | 'processing.failed', stage: string, extra: Record<string, unknown> = {}) {
+  if (!activityId) return;
+  void requestLocal('activity-report', { event, stage, jobId: activityId, mode: activityMode, durationMs: Date.now() - activityStarted, ...extra }).catch(() => {});
+}
 const MODE_HINTS: Readonly<Record<string, string>> = Object.freeze({
   upscale: 'Lanczos 2x/4x 보간입니다. AI 복원은 아닙니다. 영상은 MP4(H.264/AAC), 이미지는 PNG로 저장합니다.',
   convert: 'MP4·MKV는 H.264/AAC, WebM은 VP8/Opus로 변환합니다. 선택 높이는 상한이며 작은 원본을 확대하지 않습니다.',
@@ -95,7 +105,7 @@ offer.addEventListener('change', () => {
   const enabled = offer.checked;
   void offerPreferencesReady.then(() => appStorage.set({ [OFFER_KEY]: enabled })).catch(showError);
 });
-cancel.addEventListener('click', () => { stop(); progress.value = 0; status.textContent = '취소했습니다. 원본 파일은 그대로 보관됩니다.'; void refresh().catch(showError); });
+cancel.addEventListener('click', () => { reportActivity('processing.stage', 'cancelled'); stop(); progress.value = 0; status.textContent = '취소했습니다. 원본 파일은 그대로 보관됩니다.'; void refresh().catch(showError); });
 
 start.addEventListener('click', () => {
   if (!input || worker) return;
@@ -103,25 +113,35 @@ start.addEventListener('click', () => {
   const chosen = input;
   const options = settings();
   const audio = audioInput.files?.[0];
-  if (options.mode === 'merge' && (!audio || !audio.size || input.size + audio.size > MAX_INPUT_BYTES)) { showError(new Error('병합할 두 파일은 0바이트보다 크고 합계 256MiB 이하여야 합니다.')); return; }
+  activityId = crypto.randomUUID(); activityStarted = Date.now(); activityMode = options.mode; lastActivityPercent = -10;
+  reportActivity('processing.stage', 'requested', { loaded: chosen.size });
+  if (options.mode === 'merge' && (!audio || !audio.size || input.size + audio.size > MAX_INPUT_BYTES)) { reportActivity('processing.failed', 'error', { errorType: 'RangeError' }); showError(new Error('병합할 두 파일은 0바이트보다 크고 합계 256MiB 이하여야 합니다.')); return; }
   start.disabled = true; cancel.disabled = false; toggleControls(true);
   progress.removeAttribute('value'); status.textContent = '미디어를 확인하고 있습니다…'; details.textContent = '';
-  worker = new Worker(chrome.runtime.getURL('hardening/upscale-worker.js'), { type: 'module' });
-  watchdog = setTimeout(() => { stop(); showError(new Error('처리 시간 5분을 초과해 중단했습니다. 더 작은 파일을 사용하세요.')); }, MAX_RUNTIME_MS + 30_000);
-  worker.addEventListener('error', () => { stop(); progress.value = 0; showError(new Error('처리 엔진을 실행할 수 없습니다. 확장 프로그램을 다시 로드하세요.')); });
+  reportActivity('processing.stage', 'checking');
+  try { worker = new Worker(chrome.runtime.getURL('hardening/upscale-worker.js'), { type: 'module' }); }
+  catch (error) { reportActivity('processing.failed', 'worker-error', { errorType: activityError(error) }); stop(); showError(error); return; }
+  watchdog = setTimeout(() => { reportActivity('processing.failed', 'timeout', { errorType: 'TimeoutError' }); stop(); showError(new Error('처리 시간 5분을 초과해 중단했습니다. 더 작은 파일을 사용하세요.')); }, MAX_RUNTIME_MS + 30_000);
+  worker.addEventListener('error', () => { reportActivity('processing.failed', 'worker-error', { errorType: 'Error' }); stop(); progress.value = 0; showError(new Error('처리 엔진을 실행할 수 없습니다. 확장 프로그램을 다시 로드하세요.')); });
   worker.addEventListener('message', (event: MessageEvent<unknown>) => {
     const message = event.data;
     if (!record(message)) return;
-    if (message.type === 'status' && typeof message.message === 'string') status.textContent = message.message;
+    if (message.type === 'status' && typeof message.message === 'string') { status.textContent = message.message; reportActivity('processing.stage', message.message.startsWith('브라우저 내부') ? 'engine' : 'checking'); }
     else if (message.type === 'metadata' && record(message.info) && record(message.output)) {
       details.textContent = options.mode === 'audio' ? '첫 오디오 트랙을 별도 파일로 저장합니다.' : `${message.info.width} × ${message.info.height} → ${message.output.width} × ${message.output.height}`;
+      reportActivity('processing.stage', 'metadata');
       progress.value = 0; status.textContent = '결과를 만들고 있습니다. 이 탭을 열어 두세요.';
-    } else if (message.type === 'progress' && typeof message.value === 'number') progress.value = message.value;
-    else if (message.type === 'error') { stop(); showError(new Error(typeof message.message === 'string' ? message.message : '변환에 실패했습니다.')); progress.value = 0; }
+    } else if (message.type === 'progress' && typeof message.value === 'number') {
+      progress.value = message.value;
+      const percent = Math.floor(message.value * 100);
+      if (Number.isFinite(percent) && percent >= lastActivityPercent + 10) { lastActivityPercent = percent; reportActivity('processing.progress', 'processing', { percent }); }
+    }
+    else if (message.type === 'error') { reportActivity('processing.failed', 'processing', { errorType: 'Error' }); stop(); showError(new Error(typeof message.message === 'string' ? message.message : '변환에 실패했습니다.')); progress.value = 0; }
     else if (message.type === 'done' && message.bytes instanceof ArrayBuffer && record(message.info)) {
       const kind: TrackInfo['kind'] = message.info.kind === 'image' ? 'image' : message.info.kind === 'audio' ? 'audio' : 'video';
       const format = typeof message.format === 'string' && Object.hasOwn(MIME, message.format) ? message.format as keyof typeof MIME : 'mp4';
       output = { url: URL.createObjectURL(new Blob([message.bytes], { type: MIME[format] })), filename: processedName(chosen.name, options, kind) };
+      reportActivity('processing.stage', 'finished', { percent: 100, loaded: message.bytes.byteLength });
       stop(); progress.value = 1; status.textContent = '결과가 준비되었습니다. 별도 파일로 저장하세요.'; save.hidden = false;
       void refresh().catch(showError);
     }
@@ -141,8 +161,10 @@ save.addEventListener('click', () => {
       status.textContent = '첫 저장 전에 열린 설정에서 저장 폴더를 설정해 주세요. 결과는 이 탭에 유지됩니다. 설정 완료 후 결과 저장을 다시 누르세요.';
       return;
     }
+    reportActivity('processing.stage', 'saving');
     await chrome.downloads.download({ url: chosen.url, filename: chosen.filename, saveAs: false, conflictAction: 'uniquify' });
-  })().catch(showError).finally(() => { save.disabled = false; });
+    reportActivity('processing.stage', 'saved');
+  })().catch(error => { reportActivity('processing.failed', 'saving', { errorType: activityError(error) }); showError(error); }).finally(() => { save.disabled = false; });
 });
 addEventListener('pagehide', () => { stop(); releaseOutput(); });
 void (async () => {
