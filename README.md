@@ -4,7 +4,8 @@
 
 **YouTube 공개 단일 영상·Shorts는 Windows 앱**으로 다운로드하고, **Chrome 확장은 일반 웹페이지의 미디어 및 비암호화 HLS/DASH 다운로드**에 사용합니다. 두 프로그램의 지원 기능은 서로 다릅니다.
 
-- **최신 버전:** [v1.20.10 릴리스](https://github.com/P-JSL/myapps/releases/tag/v1.20.10) · [항상 최신 릴리스 보기](https://github.com/P-JSL/myapps/releases/latest)
+- **v1.20.11 소스:** 실행 로그 개선판 (배포 검증 전). 설치 파일은 릴리스 페이지에서 실제 게시된 버전을 받으세요.
+- **최신 배포 버전:** [v1.20.10 릴리스](https://github.com/P-JSL/myapps/releases/tag/v1.20.10) · [항상 최신 릴리스 보기](https://github.com/P-JSL/myapps/releases/latest)
 - **Windows 앱:** Windows 10/11 x64, 압축 해제 후 바로 실행. Python, yt-dlp, FFmpeg 등 필요 구성요소 포함
 - **세 가지 설치 파일:** [MissAV 감지 추가판·일반판 확장·Windows 앱 통합 릴리즈](https://github.com/P-JSL/myapps/releases/tag/v1.20.10)
 - **Chrome 확장:** 개발자 모드로 로드. 두 확장 ZIP 중 하나만 설치

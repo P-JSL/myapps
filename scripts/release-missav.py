@@ -1,4 +1,4 @@
-"""Verify three freshly built products and publish the immutable 1.20.10 release."""
+"""Verify three freshly built products and publish the immutable 1.20.11 release."""
 import argparse
 import hashlib
 import importlib.util
@@ -13,9 +13,9 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parent.parent
 REPO = 'P-JSL/myapps'
-VERSION = '1.20.10'
+VERSION = '1.20.11'
 TAG = 'v' + VERSION
-RELEASE_REF = 'refs/heads/codex/release-' + VERSION
+RELEASE_REF = 'refs/heads/main'
 PRODUCTS = ['my-video-app-extension-standard.zip', 'my-video-app-extension-missav.zip', 'my-video-app-desktop-windows-x64.zip']
 ANTIVIRUS_HELPER = 'my-video-app-antivirus-helper.zip'
 ANTIVIRUS_SETUP = 'my-video-app-antivirus-setup-windows-x64.exe'
@@ -193,7 +193,7 @@ def prepare(directory):
     names.append('RELEASE-CONTENTS.json')
     (directory / 'SHA256SUMS-RELEASE.txt').write_text(''.join(sha(directory / name) + '  ' + name + '\n' for name in names), encoding='utf-8')
     names.append('SHA256SUMS-RELEASE.txt')
-    (directory / 'release-notes.md').write_text(f'''**v{VERSION}**은 Windows 백신 도우미를 검증할 때 데스크톱 ZIP에 포함된 Python을 올바른 경로에서 실행합니다. 수동 도우미를 설치한 뒤 EXE 도우미로 전환하고 수동판을 제거해도 Chrome 연결이 유지됩니다. 검증 과정에서 생성한 Python 캐시는 설치 EXE에 포함되지 않습니다.
+    (directory / 'release-notes.md').write_text(f'''**v{VERSION}**은 Windows 앱과 Chrome 확장 2종의 상세 실행 로그를 개선합니다. 확장 팝업의 로그 또는 실행 로그 탭에서 작업 ID, 단계, 진행률, 바이트 수, 경과 시간과 오류 유형을 확인할 수 있습니다. Windows 앱은 검증·저장소 준비 시간과 진행률 구간 기록을 추가했습니다. 원본 주소·인증 정보는 저장하지 않으며, 확장 일반 창은 최근 1,000건을 보관하고 시크릿 창은 메모리에만 보관합니다. 직접 다운로드 진행률은 화면이 열려 있을 때 갱신됩니다.
 
 로컬 패키징은 일반판과 MissAV판의 ZIP을 각각 생성합니다. 소스 ZIP은 Git이 추적하는 프로젝트 파일을 기준으로 구성합니다.
 

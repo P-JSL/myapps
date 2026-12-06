@@ -50,7 +50,7 @@ class ReleaseTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'Antivirus helper differs'): release.verify(path, 'a' * 40)
 
     def test_release_tag_and_publication_guards(self):
-        self.assertEqual(release.TAG, 'v1.20.10')
+        self.assertEqual(release.TAG, 'v1.20.11')
         source = (ROOT / 'scripts/release-missav.py').read_text(encoding='utf-8')
         self.assertIn("'--latest=false'", source)
         self.assertIn("'make_latest': 'true'", source)

@@ -181,6 +181,20 @@ try {
   await reloadUI(); await ui.locator('#history-tab').click();
   await ui.screenshot({ path: path.join(output, 'history.png'), fullPage: true });
   checks.push('actual HTTP 403 history card retry button saves the requested media');
+  await ui.locator('#activity-tab').click();
+  await until(async () => {
+    const lines = (await ui.locator('#activity-text').inputValue()).split('\n').filter(Boolean).map(line => JSON.parse(line));
+    return lines.some(row => row.event === 'download.state' && row.jobId === detected.id)
+      && lines.some(row => row.event === 'download.state' && row.jobId === failed.id && row.level === 'ERROR')
+      && lines.some(row => row.event === 'action.end' && row.action === 'retry');
+  }, 'Detailed execution log does not retain download, failure and retry events');
+  assert(!(await ui.locator('#activity-text').inputValue()).includes(origin));
+  await ui.locator('#activity-errors').check();
+  await until(async () => {
+    const lines = (await ui.locator('#activity-text').inputValue()).split('\n').filter(Boolean).map(line => JSON.parse(line));
+    return lines.length > 0 && lines.every(row => row.level === 'WARNING' || row.level === 'ERROR');
+  }, 'Execution log error filter did not apply');
+  await ui.screenshot({ path: path.join(output, 'activity.png'), fullPage: true });
   assert(traffic.some(item => item.status === 403));
   assert.deepEqual(errors, []);
   console.log(`${variant}: ${checks.length} installed-extension UI checks passed.`);
