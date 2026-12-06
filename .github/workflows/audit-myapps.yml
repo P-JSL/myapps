@@ -96,3 +96,64 @@ jobs:
           name: strict-audit-microbenchmarks-${{ github.sha }}
           path: audit-metrics/
           retention-days: 7
+
+  browser-comparison:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          path: candidate
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: a26956fa1bba1ca3b9a8f3c29459b490a4c38282
+          persist-credentials: false
+          path: baseline
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - name: Prepare identical browser and media tools
+        run: |
+          set -euo pipefail
+          mkdir -p comparison
+          cmp baseline/package-lock.json candidate/package-lock.json
+          cmp baseline/tests/browser.mjs candidate/tests/browser.mjs
+          cmp baseline/tests/large-download-audit.mjs candidate/tests/large-download-audit.mjs
+          for side in baseline candidate; do
+            (cd "$side" && npm ci --no-audit --no-fund && npm run build)
+          done
+          (cd candidate && node node_modules/playwright-core/cli.js install --with-deps chromium)
+          browser=$(cd candidate && node --input-type=module -e "import {chromium} from 'playwright-core'; console.log(chromium.executablePath())")
+          echo "CHROMIUM_PATH=$browser" >> "$GITHUB_ENV"
+          ffmpeg -version > comparison/ffmpeg.txt
+          node --version > comparison/node.txt
+          "$browser" --version > comparison/chromium.txt
+          df -h > comparison/disk.txt
+      - name: Compare owned-fixture browser integration and over-2-GiB paths
+        shell: bash
+        run: |
+          set -euo pipefail
+          for round in 1 2; do
+            order="baseline candidate"
+            if [ "$round" = 2 ]; then order="candidate baseline"; fi
+            for side in $order; do
+              dest="$GITHUB_WORKSPACE/comparison/$round-$side"
+              mkdir -p "$dest"
+              (
+                cd "$side"
+                git rev-parse HEAD > "$dest/commit.txt"
+                rm -f reports/browser.json reports/large-download.json
+                /usr/bin/time -v -o "$dest/resources.txt" npm run test:browser > "$dest/browser.log" 2>&1
+                cp reports/browser.json reports/large-download.json reports/build.json "$dest/"
+              )
+            done
+          done
+      - name: Preserve comparison evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: strict-browser-comparison-${{ github.sha }}
+          path: comparison/
+          retention-days: 7

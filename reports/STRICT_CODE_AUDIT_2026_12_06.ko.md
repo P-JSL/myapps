@@ -49,3 +49,10 @@ A01의 기존 비변경 heartbeat당 history 조회 2회 및 저장 1회는 수�
 
 - CI [47645278947](https://github.com/P-JSL/myapps/actions/runs/47645278947), 후보 7ba698c8bb8257e92d6dec38fa2fe25d4cd8935e: Ubuntu 전체 회귀 및 마이크로벤치마크 성공. Windows Desktop regression 실패 1건: test_options_keep_v18_retries_and_cancellable_keyword_callback, 기대 [1,1,1], 실제 [1,1]. Windows의 동일 시각·동일 내용 로그를 set으로 제거하는 구현이 원인으로 판단된다. 메모리와 디스크 간 중복만 개수 기반으로 제거하도록 수정하고 동일 시각/내용 3회, 부분 메모리 및 디스크 단독 회귀를 추가했다. 재검증 대기.
 - 마이크로벤치마크 성공은 기준판 대비 다운로드 성능 향상 증거가 아니다. 2GiB 이상 실제 비교, CPU/RSS/I/O, 실제 Windows GUI 및 Chrome 120 검증과 전체 소스 감사 완료 여부는 미확정이다. 릴리스 보류.
+
+## 4차 검증 — 2026-12-06
+
+- 후보 15aca5c457bd042b56f5c2a091f1e24064d17f7e의 [CI 47649538153](https://github.com/P-JSL/myapps/actions/runs/47649538153)에서 Windows/Linux 전체 회귀와 마이크로벤치마크 3개 job 모두 성공을 재확인했다.
+- 기준판과 후보의 package-lock.json, tests/browser.mjs, tests/large-download-audit.mjs blob 동일성을 확인했다. 동일 runner에서 각각 빌드하고 동일 Chromium/FFmpeg를 사용하여 기준→후보, 후보→기준 순으로 기존 소유 합성 미디어 통합 테스트를 실행하는 읽기 전용 CI job을 추가했다. 기존 2GiB 초과 해시 및 스트림 검증을 그대로 실행한다.
+- GNU time의 전체 테스트 실행 시간, CPU, 최대 RSS 및 파일시스템 I/O를 보존한다. 이는 개별 다운로드 지연이나 브라우저 전체 프로세스 트리 합산 RSS가 아니며 2회 표본으로 p95를 주장하지 않는다. 실제 설치 확장, Windows GUI, Chrome 120 및 다운로드별 반복 계측은 별도 미완료 항목이다.
+- 이번 변경은 검증 워크플로와 보고서에 한정한다. 결과 대기 중이며 릴리스 보류.
