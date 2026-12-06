@@ -1,0 +1,94 @@
+name: Strict source and regression audit (no release)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/audit-myapps.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  regression:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 35
+    env:
+      PYTHONUTF8: '1'
+    steps:
+      - name: Preserve committed bytes
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Strict TypeScript and source audit
+        run: |
+          npm run typecheck
+          npm run check:source
+      - name: Focused optimization and download regressions
+        run: node --experimental-strip-types --test tests/local.test.ts tests/download.test.ts tests/activity-log.test.ts tests/disk-assets.test.ts tests/parallel-download.test.ts tests/page-fetch.test.ts tests/missav-build.test.ts tests/algorithm-state.test.ts
+      - name: Full JavaScript regression
+        if: success() || failure()
+        run: npm test
+      - name: Desktop regression
+        if: success() || failure()
+        run: npm run test:desktop
+      - name: Native regression
+        if: success() || failure()
+        run: npm run test:native
+      - name: Current release guards
+        if: success() || failure()
+        run: python -B tests/test_missav_release.py -v
+      - name: Build both variants without publishing
+        if: success() || failure()
+        run: npm run build:extensions
+      - name: Preserve audit reports
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: strict-audit-${{ matrix.os }}-${{ github.sha }}
+          path: |
+            reports/build*.json
+            reports/native-tests.json
+          if-no-files-found: warn
+          retention-days: 7
+
+  microbenchmarks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Run existing state, media, transfer and security microbenchmarks
+        shell: bash
+        run: |
+          mkdir -p audit-metrics
+          node --experimental-strip-types tests/bench-state.mjs > audit-metrics/state.json
+          node --experimental-strip-types tests/bench-media.mjs > audit-metrics/media.json
+          node --experimental-strip-types tests/bench-transfer.mjs > audit-metrics/transfer.json
+          node --experimental-strip-types scripts/benchmark-security.mjs > audit-metrics/security.json
+      - name: Preserve measured results
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: strict-audit-microbenchmarks-${{ github.sha }}
+          path: audit-metrics/
+          retention-days: 7
