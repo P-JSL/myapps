@@ -12,8 +12,10 @@ const output = path.resolve('artifacts');
 const setup = path.join(output, 'my-video-app-antivirus-setup-windows-x64.exe');
 const installDir = path.join(process.env.LOCALAPPDATA, 'MyVideoApp', 'Antivirus Helper');
 const legacyDir = path.join(process.env.LOCALAPPDATA, 'MyVideoApp', 'Antivirus');
-const python = process.env.MYVIDEOAPP_TEST_ROOT
-  ? path.join(process.env.MYVIDEOAPP_TEST_ROOT, 'runtime', 'python.exe') : process.env.PYTHON ?? 'python';
+const appRoot = process.env.MYVIDEOAPP_TEST_ROOT;
+const python = appRoot
+  ? path.join(appRoot, 'runtime', 'python', 'python.exe') : process.env.PYTHON ?? 'python';
+assert(!appRoot || existsSync(python), `Missing desktop Python executable: ${python}`);
 const registryName = 'HKCU\\Software\\Google\\Chrome\\NativeMessagingHosts\\com.myvideoapp.antivirus';
 const uninstallKey = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\MyVideoApp.AntivirusHelper_is1';
 assert.equal(existsSync(installDir), false, 'Run on an unused Windows test account');
