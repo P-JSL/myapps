@@ -75,9 +75,23 @@ export async function verifyMediaCopyAudit(browser, origin, buildPaths) {
           await page.waitForFunction(() => document.querySelector('#status').textContent.includes('주소를 복사했습니다'));
           assert.equal(await page.evaluate(() => navigator.clipboard.readText()), await page.evaluate(() => window.__copyMedia.url));
           await page.evaluate(() => navigator.clipboard.writeText('owned keyboard sentinel'));
+          await page.evaluate(() => {
+            const clipboard = navigator.clipboard;
+            const writeText = clipboard.writeText.bind(clipboard);
+            const pending = new Promise(resolve => { window.__finishCopyWrite = resolve; });
+            window.__keyboardCopyWrites = 0;
+            Object.defineProperty(clipboard, 'writeText', { configurable: true, async value(text) {
+              window.__keyboardCopyWrites++;
+              await writeText(text);
+              await pending;
+            } });
+          });
           await button.focus(); await page.keyboard.press('Enter');
           await page.waitForFunction(async () => await navigator.clipboard.readText() === window.__copyMedia.url);
-          assert.equal(await button.evaluate(element => document.activeElement === element), true);
+          assert.equal(await button.evaluate(element => document.activeElement === element), true, `${label}: copy retains focus while pending`);
+          await page.keyboard.press('Enter');
+          assert.equal(await page.evaluate(() => window.__keyboardCopyWrites), 1);
+          await page.evaluate(() => window.__finishCopyWrite());
           assert.equal(await page.locator('.media-copy-dialog').count(), 0);
           assert.equal(await page.evaluate(() => window.__copyMessages.some(message => message.type === 'download')), false);
         } finally { await page.close(); }

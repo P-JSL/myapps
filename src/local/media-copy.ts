@@ -26,20 +26,21 @@ function manualCopy(url: string, button: HTMLButtonElement) {
 /** Writes only the explicitly clicked media URL; never reads the clipboard. */
 export function mediaCopyButton(source: () => CopySource, report: (message: string) => void): HTMLButtonElement {
   const button = document.createElement('button'); button.type = 'button'; button.textContent = '주소 복사'; button.dataset.action = 'copy-url';
+  let copying = false;
   button.addEventListener('click', event => {
-    if (!event.isTrusted || button.disabled) return;
+    if (!event.isTrusted || button.disabled || copying) return;
     let url: string;
     try { url = mediaURL(source().url).href; }
     catch { report('미디어 주소를 확인할 수 없어 복사하지 않았습니다.'); return; }
-    button.disabled = true;
+    copying = true;
     const manual = () => { manualCopy(url, button); report('주소를 선택했습니다. 직접 복사해 주세요.'); };
     try {
-      if (!navigator.clipboard?.writeText) { manual(); button.disabled = false; return; }
+      if (!navigator.clipboard?.writeText) { manual(); copying = false; return; }
       // Keep this call in the trusted click stack: awaiting anything first may
       // expire browser clipboard activation.
       void navigator.clipboard.writeText(url).then(() => report('미디어 주소를 복사했습니다.'), manual)
-        .finally(() => { button.disabled = false; });
-    } catch { try { manual(); } finally { button.disabled = false; } }
+        .finally(() => { copying = false; });
+    } catch { try { manual(); } finally { copying = false; } }
   });
   button.setAttribute('aria-label', (source().title || '미디어') + ' 주소 복사');
   return button;
