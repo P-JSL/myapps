@@ -21,7 +21,7 @@ export function describeFailure(error: unknown, failurePhase: FailurePhase): Fai
   if (match) return { failurePhase, errorType, errorCode: 'HTTP_ERROR', httpStatus: Number(match[1]) };
   let errorCode: FailureDetails['errorCode'] = 'UNKNOWN';
   if (name === 'AbortError' || message === '작업을 취소했습니다.') errorCode = 'ABORTED';
-  else if (name === 'TimeoutError' || message === '재생 페이지의 응답을 기다리는 시간이 초과됐습니다.') errorCode = 'TIMEOUT';
+  else if (name === 'TimeoutError' || ['재생 페이지의 응답을 기다리는 시간이 초과됐습니다.', '미디어 조각 응답 대기 시간이 초과되었습니다.'].includes(message)) errorCode = 'TIMEOUT';
   else if (message === '암호화·DRM 스트림은 지원하지 않습니다.') errorCode = 'UNSUPPORTED_ENCRYPTION';
   else if (message === '현재 로컬 버전은 완료된 VOD 목록만 지원합니다.') errorCode = 'VOD_REQUIRED';
   else if (/^원본 재생 페이지의 미디어 요청에 실패했습니다\.|^페이지 미디어 연결|^원본 페이지|^원본 재생 페이지와 연결이 끊겼습니다\.|^페이지 미디어 요청 실패/.test(message)) errorCode = 'SOURCE_PAGE_ERROR';

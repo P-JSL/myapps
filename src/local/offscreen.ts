@@ -48,10 +48,13 @@ export async function prepareLocal(id: string, url: string, kind: string, settin
   let latest: Record<string, unknown> = { stage: 'queued' };
   let lastSent = 0;
   function report(value: Record<string, unknown>, force = false) {
-    latest = value;
+    // The plan counts are a one-shot diagnostic, not a heartbeat field.
+    if ('assetCount' in value || 'inputCount' in value) {
+      latest = { ...value }; delete latest.assetCount; delete latest.inputCount;
+    } else latest = value;
     if (!force && Date.now() - lastSent < 500) return;
     lastSent = Date.now();
-    void chrome.runtime.sendMessage({ scope: SCOPE, type: 'preparing-progress', id, ...latest }).catch(() => {});
+    void chrome.runtime.sendMessage({ scope: SCOPE, type: 'preparing-progress', id, ...value }).catch(() => {});
   }
   report(latest, true);
   const heartbeat = setInterval(() => report(latest, true), 15_000);

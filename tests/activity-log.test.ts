@@ -38,3 +38,10 @@ test('action result distinguishes folder setup and queued job identity',()=>{
   assert.equal(activityRow('action.end',{outcome:'queued',resultJobId:id},'1.20.13')?.resultJobId,id);
   assert.equal(activityRow('action.end',{outcome:'queued',resultJobId:'private address'},'1.20.13')?.resultJobId,undefined);
 });
+
+
+test('disk inactivity is diagnosed as timeout without raw message persistence', () => {
+  const details=describeFailure(new Error('미디어 조각 응답 대기 시간이 초과되었습니다.'),'segment-fetch');
+  assert.equal(details.errorCode,'TIMEOUT');
+  assert.equal(details.failurePhase,'segment-fetch');
+});

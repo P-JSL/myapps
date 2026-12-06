@@ -31,7 +31,7 @@ export class ByteBudget {
   release(bytes: number) { this.used -= bytes; }
   get remaining() { return this.limit - this.used; }
 }
-interface FetchMonitor { budget?: ByteBudget; progress?: (loaded: number, total?: number) => void; protocol?: (value: Transport) => void; finalURL?: (value: string) => void; expectedSize?: number; fetch?: typeof fetch; }
+interface FetchMonitor { budget?: ByteBudget; progress?: (loaded: number, total?: number) => void; protocol?: (value: Transport) => void; finalURL?: (value: string) => void; expectedSize?: number; fetch?: typeof fetch; observeLocalTransport?: boolean; }
 class Retryable extends Error { readonly delay: number | undefined; constructor(message: string, delay?: number) { super(message); this.delay = delay; } }
 const RETRY_STATUS = new Set([408, 425, 429, 500, 502, 503, 504]);
 export function retryDelay(header: string | null, now = Date.now()): number | undefined {
@@ -68,7 +68,7 @@ export async function fetchBytes(url: string, maximum: number, signal: AbortSign
     let observation: ReturnType<typeof observeTransport> | undefined;
     try {
       const started = performance.now();
-      observation = observeTransport(address, started);
+      if (monitor.observeLocalTransport !== false) observation = observeTransport(address, started);
       const options: RequestInit = { credentials: 'include', redirect: 'follow', signal: AbortSignal.any([signal, controller.signal]) };
       if (range) options.headers = { Range: `bytes=${range.offset}-${range.offset + range.length - 1}` };
       response = await (monitor.fetch ?? fetch)(address, options);
@@ -115,7 +115,7 @@ export async function fetchBytes(url: string, maximum: number, signal: AbortSign
       const result = assembleBytes(chunks, total, range && response.status === 200 ? range.offset : 0, range ? range.length : total);
       chunks.length = 0;
       if (range && response.status === 200) { monitor.budget?.release(reserved - result.length); reserved = result.length; }
-      const protocol = await observation.finish();
+      const protocol = await observation?.finish();
       signal.throwIfAborted();
       if (protocol) monitor.protocol?.(protocol);
       monitor.finalURL?.(finalURL);
@@ -136,6 +136,6 @@ export interface ManifestResource { text: string; url: string; }
 /** Relative manifest references use the URL of the successful response, after redirects. */
 export async function fetchManifestResource(url: string, signal: AbortSignal, maximum = 2 * 1024 * 1024, fetcher?: typeof fetch): Promise<ManifestResource> {
   let address = mediaURL(url).href;
-  const bytes = await fetchBytes(address, maximum, signal, undefined, { ...(fetcher ? { fetch: fetcher } : {}), finalURL: value => { address = value; } });
+  const bytes = await fetchBytes(address, maximum, signal, undefined, { ...(fetcher ? { fetch: fetcher } : {}), observeLocalTransport: false, finalURL: value => { address = value; } });
   return { text: new TextDecoder('utf-8', { fatal: true }).decode(bytes), url: address };
 }

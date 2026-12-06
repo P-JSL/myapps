@@ -374,7 +374,9 @@ async function refreshActivity() {
     const result = await request('activity-list');
     const rows = Array.isArray(result.rows) ? result.rows.filter(record) : [];
     const shown = node<HTMLInputElement>('activity-errors').checked ? rows.filter(row => row.level === 'WARNING' || row.level === 'ERROR') : rows;
-    node<HTMLTextAreaElement>('activity-text').value = shown.map(row => JSON.stringify(row)).join('\n');
+    const field = node<HTMLTextAreaElement>('activity-text');
+    const text = shown.map(row => JSON.stringify(row)).join('\n');
+    if (field.value !== text) field.value = text;
     node('activity-status').textContent = `${shown.length}개 / ${rows.length}개 · ${result.privateMode ? '시크릿 세션 메모리' : '로컬 최대 1,000건'}${result.storageFailed ? ' · 로그 저장 실패 (일부 메모리 보관)' : ''}`;
   } catch { node('activity-status').textContent = '로그를 불러오지 못했습니다.'; }
   finally { activityRefreshing = false; }

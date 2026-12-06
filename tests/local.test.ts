@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
-import { mediaURL, mediaKind, filenameFor, trustedCapture, trustedUI, retainHistory, MAX_HISTORY, type HistoryItem } from '../src/local/model.ts';
+import { mediaURL, mediaKind, filenameFor, trustedCapture, trustedUI, retainHistory, applyPreparationProgress, MAX_HISTORY, type HistoryItem } from '../src/local/model.ts';
 import { attributes, parseByteRange, planHls } from '../src/local/hls.ts';
 import { fetchBytes } from '../src/local/network.ts';
 
@@ -132,4 +132,19 @@ test('network reader enforces byte limits, validates ranges, handles ignored ran
     const abort = new AbortController(); abort.abort();
     await assert.rejects(fetchBytes(base, 10, abort.signal));
   } finally { server.closeAllConnections(); await new Promise<void>(resolve => server.close(() => resolve())); }
+});
+
+
+test('preparation heartbeat keeps identity and late stages cannot overwrite the current row', () => {
+  const row: HistoryItem = { id: crypto.randomUUID(), url: 'https://media.test/a.m3u8', filename: 'a.mp4', kind: 'hls', state: 'preparing', createdAt: 1, incognito: false, preparation: { stage: 'fetching', progress: 0.4, loaded: 40, total: 100 } };
+  assert.equal(applyPreparationProgress(row, {stage:'fetching', progress:0.4, loaded:40, total:100}), row);
+  assert.equal(applyPreparationProgress(row, {stage:'queued'}), undefined);
+  const next = applyPreparationProgress(row, {stage:'processing', progress:0.8});
+  assert.ok(next); assert.equal(next.preparation?.stage, 'processing');
+  assert.equal(next.filename, row.filename); assert.equal(next.id, row.id);
+  assert.equal(row.preparation?.stage, 'fetching');
+  assert.equal(applyPreparationProgress(next, {stage:'fetching', progress:0.7}), undefined);
+  assert.equal(applyPreparationProgress({...next, state:'complete'}, {stage:'saving', progress:1}), undefined);
+  const safe = applyPreparationProgress(next, {stage:'saving', progress:2, loaded:-1, total:NaN});
+  assert.deepEqual(safe?.preparation,{stage:'saving',progress:1});
 });

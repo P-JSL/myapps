@@ -146,3 +146,26 @@ test('cancelling a running preparation releases the next queued job', async () =
   const next = queue.run('next', async () => 'ready');
   const rejected = assert.rejects(first); queue.cancel('first'); await rejected; assert.equal(await next, 'ready');
 });
+
+
+test('manifest and relayed segment requests skip unobservable local timing while direct observation remains available', async () => {
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'PerformanceObserver');
+  let observations = 0;
+  Object.defineProperty(globalThis, 'PerformanceObserver', { configurable: true, value: class { observe() { observations++; } disconnect() {} } });
+  try {
+    const source = 'https://media.test/list.m3u8';
+    const response = '#EXTM3U\n#EXTINF:1,\na.ts\n#EXT-X-ENDLIST';
+    const fetcher: typeof fetch = async () => new Response(response);
+    const signal = new AbortController().signal;
+    assert.equal((await fetchManifestResource(source, signal, 1024, fetcher)).text, response);
+    assert.equal(observations, 0);
+    let output = '';
+    await downloadAssets([{url:'https://media.test/a.ts',filename:'asset-00000.ts'}], (_name, data) => { output = new TextDecoder().decode(data); }, signal, () => {}, () => {}, fetcher);
+    assert.equal(output,response); assert.equal(observations,0);
+    await fetchBytes(source,1024,signal,undefined,{fetch:fetcher});
+    assert.equal(observations,1);
+  } finally {
+    if (original) Object.defineProperty(globalThis,'PerformanceObserver',original);
+    else Reflect.deleteProperty(globalThis,'PerformanceObserver');
+  }
+});

@@ -4,7 +4,7 @@ import { actionTracked, activityError, logActivity, logHistory, readActivity, pr
 import { describeFailure, readFailureDetails, type FailureDetails, type FailurePhase } from './download-diagnostic.ts';
 import { offerUpscale, revokeDownloadOffers, authorizeDownloadOffers } from '../upscale/completion.ts';
 import { jobs } from '../upscale/storage.ts';
-import { SCOPE, OFFSCREEN_SCOPE, HISTORY_KEY, isActiveHistoryState, MediaCatalog, retainHistory, filenameFor, isHistory, mediaKind, mediaURL, browserMediaURL, trustedCapture, trustedUI, type MediaItem, type HistoryItem } from './model.ts';
+import { SCOPE, OFFSCREEN_SCOPE, HISTORY_KEY, applyPreparationProgress, isActiveHistoryState, MediaCatalog, retainHistory, filenameFor, isHistory, mediaKind, mediaURL, browserMediaURL, trustedCapture, trustedUI, type MediaItem, type HistoryItem } from './model.ts';
 import { downloadOptions, type DownloadOptions } from './preferences.ts';
 import { transport, type Transport } from './transport.ts';
 import { isMediaFileFormat, mediaFilename, probeMediaFile } from './media-file.ts';
@@ -88,10 +88,11 @@ async function update(item: HistoryItem, onlyIfPreparing = false): Promise<void>
   if (item.incognito) { const previous = privateHistory.get(item.id); if (!onlyIfPreparing || previous?.state === 'preparing') { updatePrivate(item); await logHistory(item, previous); } return; }
   await navigator.locks.request('my-video-app-history', async () => {
     const current = await history();
-    if (onlyIfPreparing && current.find(row => row.id === item.id)?.state !== 'preparing') return;
+    const previous = current.find(row => row.id === item.id);
+    if (onlyIfPreparing && previous?.state !== 'preparing') return;
     const existing = current.filter(row => !row.incognito && row.id !== item.id);
     await appStorage.set({ [HISTORY_KEY]: [item, ...existing] });
-    await logHistory(item, current.find(row => row.id === item.id));
+    await logHistory(item, previous);
   });
 }
 async function change(id: string, edit: (item: HistoryItem) => HistoryItem | undefined): Promise<HistoryItem | undefined> {
@@ -99,8 +100,10 @@ async function change(id: string, edit: (item: HistoryItem) => HistoryItem | und
     const rows = await history(); const current = rows.find(row => row.id === id);
     if (!current) return undefined;
     const next = edit(current); if (!next) return undefined;
-    if (next.incognito) updatePrivate(next);
-    else await appStorage.set({ [HISTORY_KEY]: rows.filter(row => !row.incognito).map(row => row.id === id ? next : row) });
+    if (next !== current) {
+      if (next.incognito) updatePrivate(next);
+      else await appStorage.set({ [HISTORY_KEY]: rows.filter(row => !row.incognito).map(row => row.id === id ? next : row) });
+    }
     await logHistory(next, current);
     return next;
   });
@@ -386,7 +389,7 @@ async function download(item: MediaItem, options: DownloadOptions = downloadOpti
         finally { clearInterval(stop); }
       }
       if (cancelled.has(entry.id)) throw new DOMException('작업을 취소했습니다.', 'AbortError');
-      await update(entry, true);
+      await change(entry.id, row => row.state === 'preparing' ? { ...row, ...entry } : undefined);
       if (cancelled.has(entry.id)) throw new DOMException('작업을 취소했습니다.', 'AbortError');
       phase = 'browser-download';
       const id = await chrome.downloads.download({ url: address, filename: entry.filename, saveAs: false, conflictAction: 'uniquify' });
@@ -462,12 +465,8 @@ export async function handleLocalMessage(value: unknown, sender: chrome.runtime.
   if (value.type === 'preparing-progress') {
     if (sender.id !== chrome.runtime.id || sender.url !== chrome.runtime.getURL('local/offscreen.html')) throw new Error('허용되지 않은 발신자입니다.');
     if (typeof value.id === 'string' && ['queued', 'fetching', 'processing', 'saving'].includes(String(value.stage))) {
-      const item = (await history()).find(row => row.id === value.id && row.state === 'preparing');
+      const item = await change(value.id, row => applyPreparationProgress(row, value));
       if (item) {
-        const preparation: NonNullable<HistoryItem['preparation']> = { stage: value.stage as NonNullable<HistoryItem['preparation']>['stage'] };
-        if (typeof value.progress === 'number' && Number.isFinite(value.progress)) preparation.progress = Math.max(0, Math.min(1, value.progress));
-        for (const key of ['loaded', 'total'] as const) if (typeof value[key] === 'number' && Number.isSafeInteger(value[key]) && value[key] >= 0) preparation[key] = value[key];
-        await update({ ...item, preparation }, true);
         if (typeof value.assetCount === 'number' && Number.isInteger(value.assetCount) && value.assetCount > 0 && value.assetCount <= 100000 && typeof value.inputCount === 'number' && Number.isInteger(value.inputCount) && value.inputCount > 0 && value.inputCount <= 2) {
           await logActivity('download.prepare', { jobId: item.id, kind: item.kind, stage: 'fetching', assetCount: value.assetCount, inputCount: value.inputCount }, item.incognito);
         }

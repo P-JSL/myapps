@@ -79,6 +79,26 @@ export interface HistoryItem {
   security?: FileSecurity;
   internalScan?: InternalScanResult; internalScanSha256?: string; internalScanSize?: number;
 }
+/** Apply a preparation snapshot to the current locked history row. Identical
+ * heartbeats retain the row identity; late stages cannot rewind a job.
+ */
+export function applyPreparationProgress(item: HistoryItem, value: unknown): HistoryItem | undefined {
+  if (item.state !== 'preparing' || !record(value)) return undefined;
+  const stages = ['queued', 'fetching', 'processing', 'saving'] as const;
+  const stage = stages.find(candidate => candidate === value.stage);
+  if (!stage) return undefined;
+  const previous = item.preparation;
+  if (previous && stages.indexOf(stage) < stages.indexOf(previous.stage)) return undefined;
+  const preparation: NonNullable<HistoryItem['preparation']> = { stage };
+  if (typeof value.progress === 'number' && Number.isFinite(value.progress)) preparation.progress = Math.max(0, Math.min(1, value.progress));
+  for (const key of ['loaded', 'total'] as const) {
+    const amount = value[key];
+    if (typeof amount === 'number' && Number.isSafeInteger(amount) && amount >= 0) preparation[key] = amount;
+  }
+  if (previous && previous.stage === stage && previous.progress === preparation.progress
+    && previous.loaded === preparation.loaded && previous.total === preparation.total) return item;
+  return { ...item, preparation };
+}
 /** Keep unresolved work visible even when newer completed records reach the cap. */
 export function retainHistory(rows: HistoryItem[]): HistoryItem[] {
   const sorted = [...rows].sort((a, b) => b.createdAt - a.createdAt);
