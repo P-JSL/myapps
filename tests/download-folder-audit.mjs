@@ -238,7 +238,9 @@ export async function verifyDownloadFolderAudit(browser, origin, buildPaths) {
         assert.match(instructions, /Chrome/); assert.equal(await app.locator('#download-folder input[type=text]').count(), 0);
         assert(await app.locator('#download-folder-confirm').isDisabled());
         await app.screenshot({ path: 'test-results/download-folder-setup.png', fullPage: true });
+        const before = await app.evaluate(() => window.__folderTabs.length);
         await app.locator('#download-folder-change').click();
+        await app.waitForFunction(before => window.__folderTabs.length > before, before);
         assert.equal(await app.evaluate(() => window.__folderTabs.at(-1).url), 'chrome://settings/downloads');
         await app.locator('summary').filter({ hasText: '미디어 주소 직접 입력' }).click();
         await app.locator('#url').fill(`${origin}/fixtures/clip.mp4?folder=ui-first`); await app.locator('#url-form button').click();

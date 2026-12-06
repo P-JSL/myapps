@@ -121,6 +121,8 @@ jobs:
           cmp baseline/package-lock.json candidate/package-lock.json
           cmp baseline/tests/browser.mjs candidate/tests/browser.mjs
           cmp baseline/tests/large-download-audit.mjs candidate/tests/large-download-audit.mjs
+          # Apply the same test-only synchronization fix to the immutable baseline checkout.
+          cp candidate/tests/download-folder-audit.mjs baseline/tests/download-folder-audit.mjs
           for side in baseline candidate; do
             (cd "$side" && npm ci --no-audit --no-fund && npm run build)
           done
@@ -149,7 +151,12 @@ jobs:
                 cd "$side"
                 git rev-parse HEAD > "$dest/commit.txt"
                 rm -f reports/browser.json reports/large-download.json
+                set +e
                 /usr/bin/time -v -o "$dest/resources.txt" npm run test:browser > "$dest/browser.log" 2>&1
+                rc=$?
+                set -e
+                tail -n 80 "$dest/browser.log"
+                if [ "$rc" -ne 0 ]; then exit "$rc"; fi
                 cp reports/browser.json reports/large-download.json reports/build.json "$dest/"
               )
             done

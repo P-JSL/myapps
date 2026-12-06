@@ -61,3 +61,8 @@ A01의 기존 비변경 heartbeat당 history 조회 2회 및 저장 1회는 수�
 
 - [CI 47661212580](https://github.com/P-JSL/myapps/actions/runs/47661212580), 후보 cc4dc6c3508dabf5a2a02f19cca352ce7b683d4a: Windows/Linux 회귀와 마이크로벤치마크 성공. browser-comparison은 준비 단계에서 `ffmpeg: command not found` (exit 127)로 실패했다. Chromium 설치는 성공했으나 Playwright 번들 FFmpeg는 시스템 CLI를 제공하지 않는다.
 - 비교 runner에 시스템 ffmpeg/ffprobe 및 GNU time 설치를 명시하고 버전 기록을 추가했다. 양쪽 동일 도구 사용 및 기존 검증 조건 유지. 제품 코드 변경 없음. 실제 비교 결과, Windows GUI, Chrome 120 및 전체 소스 감사는 여전히 미완료이며 릴리스 보류.
+
+## 6차 검증 — 2026-12-07 (KST)
+
+- [CI 47666896512](https://github.com/P-JSL/myapps/actions/runs/47666896512): Windows/Linux 회귀 및 마이크로벤치마크 성공. 비교 job 실패. [원본 artifact](https://github.com/P-JSL/myapps/actions/runs/47666896512/artifacts/15995486239)의 browser.log를 직접 확인했다. 기준판 download-folder-audit.mjs:242에서 `Cannot read properties of undefined (reading 'url')` 발생. 클릭 직후 비동기 tabs.create 기록을 읽는 테스트 경쟁 조건으로 판단한다. 동일 파일이 기준판과 후보에 존재함을 확인했다.
+- 기존 다른 검사와 동일하게 탭 기록 증가를 기다린 후 기존 URL assertion을 그대로 수행하도록 수정했다. 비교 시 기준판의 임시 checkout에도 동일 테스트 파일을 적용하며 공개 태그/제품 소스는 변경하지 않는다. 실패 로그 마지막 80행을 CI에 출력하고 실패 코드를 유지한다. 수정 효과는 재검증 대기 중이다. 성능 수치 및 2GiB 검증은 아직 미확정이다.
