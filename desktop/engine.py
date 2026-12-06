@@ -61,8 +61,9 @@ except ImportError:
     missav = importlib.util.module_from_spec(_missav_spec)
     _missav_spec.loader.exec_module(missav)
 
-YT_DLP_VERSION = "2026.10.21"
-EJS_VERSION = "0.8.0"
+# PyPI normalizes the upstream 2026.12.06 release to 2026.12.6 in wheel metadata.
+YT_DLP_VERSION = "2026.12.6"
+EJS_VERSION = "0.9.0"
 DENO_VERSION = "2.9.8"
 FFMPEG_VERSION = "9.0.2-36-g6882969ce9"
 QUALITIES = ("highest", "2160", "1440", "1080", "720", "480")

@@ -15,25 +15,25 @@
     },
     {
       "id": "yt-dlp",
-      "version": "2026.10.21",
-      "filename": "yt_dlp-2026.10.21-py3-none-any.whl",
-      "url": "https://files.pythonhosted.org/packages/b7/75/ae700ddc7e0b1095fd06cf7e251627dcf4cafcaff460cce92cdc08023b13/yt_dlp-2026.10.21-py3-none-any.whl",
-      "sha256": "94a3a3e2c423129d0bbd2f1be000c4171fa1226c29e251c84aff868f2851c247",
-      "size": 3188012,
+      "version": "2026.12.6",
+      "filename": "yt_dlp-2026.12.6-py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/0c/76/fe095c284a3f5e2e58d13e3df86a9b0469685e1807472d23a3e8891b7ded/yt_dlp-2026.12.6-py3-none-any.whl",
+      "sha256": "68889fa4cd4a5fc89487cd0c53bb7e33ec1ec8213df249604a6a6bb7adde1992",
+      "size": 3194206,
       "license": "Unlicense",
-      "metadataUrl": "https://pypi.org/pypi/yt-dlp/2026.10.21/json",
-      "sourceUrl": "https://github.com/yt-dlp/yt-dlp/tree/2026.10.21"
+      "metadataUrl": "https://pypi.org/pypi/yt-dlp/2026.12.6/json",
+      "sourceUrl": "https://github.com/yt-dlp/yt-dlp/tree/2026.12.06"
     },
     {
       "id": "yt-dlp-ejs",
-      "version": "0.8.0",
-      "filename": "yt_dlp_ejs-0.8.0-py3-none-any.whl",
-      "url": "https://files.pythonhosted.org/packages/e3/bd/520769863744b669440a924271a6159ddd82ad5ae26b4ac4d4b69e9f8d44/yt_dlp_ejs-0.8.0-py3-none-any.whl",
-      "sha256": "79300e5fca7f937a1eeede11f0456862c1b41107ce1d726871e0207424f4bdb4",
-      "size": 53443,
+      "version": "0.9.0",
+      "filename": "yt_dlp_ejs-0.9.0-py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/96/5b/283da7401a1450e3da44781dc95c6877ffb66769094e4cccf2a3f5443a66/yt_dlp_ejs-0.9.0-py3-none-any.whl",
+      "sha256": "26645e3c6ef8cf9fe1ecd99fbbc56c4e2571ee00d0e405bf042b8ceeed55659b",
+      "size": 48415,
       "license": "Unlicense AND MIT AND ISC",
-      "metadataUrl": "https://pypi.org/pypi/yt-dlp-ejs/0.8.0/json",
-      "sourceUrl": "https://github.com/yt-dlp/ejs/tree/0.8.0"
+      "metadataUrl": "https://pypi.org/pypi/yt-dlp-ejs/0.9.0/json",
+      "sourceUrl": "https://github.com/yt-dlp/ejs/tree/0.9.0"
     },
     {
       "id": "deno",
@@ -137,7 +137,7 @@
       "baselineVersion": "1.19.4"
     }
   ],
-  "version": "1.20.11",
+  "version": "1.20.12",
   "description": "Portable Windows x64 native Qt Widgets application; verified external runtimes only.",
   "notices": [
     {

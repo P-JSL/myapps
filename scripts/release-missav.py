@@ -1,4 +1,4 @@
-"""Verify three freshly built products and publish the immutable 1.20.11 release."""
+"""Verify three freshly built products and publish the immutable 1.20.12 release."""
 import argparse
 import hashlib
 import importlib.util
@@ -13,7 +13,7 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parent.parent
 REPO = 'P-JSL/myapps'
-VERSION = '1.20.11'
+VERSION = '1.20.12'
 TAG = 'v' + VERSION
 RELEASE_REF = 'refs/heads/main'
 PRODUCTS = ['my-video-app-extension-standard.zip', 'my-video-app-extension-missav.zip', 'my-video-app-desktop-windows-x64.zip']
@@ -120,6 +120,8 @@ def verify(directory, commit):
             and windows.get('platform') == 'windows-x64' and windows.get('scope') == 'release-three-variants', 'Windows validation provenance mismatch')
     require(windows.get('nativeMissavTests') == 12 and windows.get('nativeGuiTests') == 1
             and windows.get('directHlsTests') == 4 and windows.get('nativeDownloadGuiChecks') == 7, 'Windows runtime checks are missing')
+    require(windows.get('ytDlpVersion') == '2026.12.6' and windows.get('ejsVersion') == '0.9.0'
+            and windows.get('ytDlpLoopbackTests') == 1, 'Updated yt-dlp runtime validation is missing')
     require(windows.get('desktopSha256') == sha(directory / PRODUCTS[2]), 'Windows validation belongs to another ZIP')
     gui = read_json(directory / 'WINDOWS-GUI-VALIDATION.json')
     require(gui.get('platform') == 'win32' and gui.get('qtBackend') == 'windows'
@@ -193,7 +195,7 @@ def prepare(directory):
     names.append('RELEASE-CONTENTS.json')
     (directory / 'SHA256SUMS-RELEASE.txt').write_text(''.join(sha(directory / name) + '  ' + name + '\n' for name in names), encoding='utf-8')
     names.append('SHA256SUMS-RELEASE.txt')
-    (directory / 'release-notes.md').write_text(f'''**v{VERSION}**은 Windows 앱과 Chrome 확장 2종의 상세 실행 로그를 개선합니다. 확장 팝업의 로그 또는 실행 로그 탭에서 작업 ID, 단계, 진행률, 바이트 수, 경과 시간과 오류 유형을 확인할 수 있습니다. Windows 앱은 검증·저장소 준비 시간과 진행률 구간 기록을 추가했습니다. 원본 주소·인증 정보는 저장하지 않으며, 확장 일반 창은 최근 1,000건을 보관하고 시크릿 창은 메모리에만 보관합니다. 직접 다운로드 진행률은 화면이 열려 있을 때 갱신됩니다.
+    (directory / 'release-notes.md').write_text(f'''**v{VERSION}**은 Windows 앱의 yt-dlp를 2026.12.06 (PyPI 2026.12.6), EJS를 0.9.0으로 업데이트합니다. 공식 YouTube 추출기와 네트워크 수정 사항을 반영하며 기존 다운로드 형식 선택, 로컬 JavaScript 실행, 보안 검증 및 실행 로그를 유지합니다. 내장 런타임으로 통제된 로컬 영상·음성 다운로드와 병합을 검증합니다. 실제 YouTube 서비스의 다운로드 성공률이나 속도 향상을 보장하지 않습니다.
 
 로컬 패키징은 일반판과 MissAV판의 ZIP을 각각 생성합니다. 소스 ZIP은 Git이 추적하는 프로젝트 파일을 기준으로 구성합니다.
 

@@ -482,6 +482,9 @@ def _real_prerequisites():
     for name, expected in (("yt-dlp", engine.YT_DLP_VERSION), ("yt-dlp-ejs", engine.EJS_VERSION)):
         if importlib.metadata.version(name) != expected:
             raise AssertionError("Real test dependency pin mismatch: " + name)
+    ejs = importlib.import_module("yt_dlp_ejs")
+    if not Path(ejs.__file__).resolve().is_relative_to(package_root.resolve()) or ejs.version != engine.EJS_VERSION:
+        raise AssertionError("Real test EJS runtime does not match the packaged dependency pin")
     if os.name == "nt":
         binaries = tuple(APP_ROOT / "runtime" / "ffmpeg" / name for name in ("ffmpeg.exe", "ffprobe.exe"))
     else:
@@ -572,6 +575,9 @@ class _RealDownloadChecks(unittest.TestCase):
             log = activity.ActivityLog(root / "data", version="1.19.4")
             self.addCleanup(log.close)
             subject = _RealEngine(root, log, module, ffmpeg, ffprobe, info)
+            if os.name == "nt":
+                # Validate the packaged JS runtime as well, without contacting YouTube.
+                engine.Engine._dependencies(subject, True, threading.Event())
             folder = root / "downloads"
             folder.mkdir()
             original_connect = socket.socket.connect

@@ -51,11 +51,11 @@ class DesktopBundleTests(unittest.TestCase):
             "tools/Lib/ssl.py": b"# ssl", "tools/DLLs/_ssl.pyd": windows_pe(),
             "python.nuspec": b"original publisher metadata",
         })
-        self.make_input("yt-dlp", "2026.10.21", "yt_dlp.whl", {
-            "yt_dlp/__init__.py": b"# downloader", "yt_dlp-2026.10.21.dist-info/licenses/LICENSE": b"Unlicense",
-            "yt_dlp-2026.10.21.data/data/share/man/man1/yt-dlp.1": b"manual",
+        self.make_input("yt-dlp", "2026.12.6", "yt_dlp.whl", {
+            "yt_dlp/__init__.py": b"# downloader", "yt_dlp-2026.12.6.dist-info/licenses/LICENSE": b"Unlicense",
+            "yt_dlp-2026.12.6.data/data/share/man/man1/yt-dlp.1": b"manual",
         })
-        self.make_input("yt-dlp-ejs", "0.8.0", "yt_dlp_ejs.whl", {"yt_dlp_ejs/__init__.py": b"# EJS"})
+        self.make_input("yt-dlp-ejs", "0.9.0", "yt_dlp_ejs.whl", {"yt_dlp_ejs/__init__.py": b"# EJS"})
         self.make_input("deno", "2.9.8", "deno.whl", {
             "deno-2.9.8.data/scripts/deno.exe": windows_pe(), "deno-2.9.8.dist-info/licenses/LICENSE": b"MIT",
         })
