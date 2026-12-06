@@ -24,6 +24,8 @@ test('failure diagnostics preserve HTTP status and phase without raw private tex
   assert.equal(describeFailure(new Error('올바른 HLS 목록이 아닙니다.'), 'manifest-parse').errorCode,'INVALID_MANIFEST');
   assert.equal(describeFailure(new Error('암호화·DRM 스트림은 지원하지 않습니다.'), 'manifest-parse').errorCode,'UNSUPPORTED_ENCRYPTION');
   assert.equal(describeFailure(new TypeError('https://private.invalid/?token=secret'), 'manifest-fetch').errorCode,'NETWORK_ERROR');
+  assert.equal(describeFailure(new Error('원본 재생 페이지와 연결이 끊겼습니다. 페이지를 열어 재생한 뒤 다시 시도하세요.'), 'segment-fetch').errorCode,'SOURCE_PAGE_ERROR');
+  assert.equal(describeFailure(new Error('재생 페이지의 응답을 기다리는 시간이 초과됐습니다.'), 'manifest-fetch').errorCode,'TIMEOUT');
   assert.equal(readFailureDetails({...details,errorCode:'https://private.invalid'}),undefined);
   const row=activityRow('download.failed',{...details,sourceMode:'page',level:'ERROR',error:'https://private.invalid/?token=secret'},'1.20.13');
   assert.equal(row?.httpStatus,403); assert.equal(row?.failurePhase,'manifest-fetch'); assert.equal(row?.sourceMode,'page');

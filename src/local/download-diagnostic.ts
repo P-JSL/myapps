@@ -21,10 +21,10 @@ export function describeFailure(error: unknown, failurePhase: FailurePhase): Fai
   if (match) return { failurePhase, errorType, errorCode: 'HTTP_ERROR', httpStatus: Number(match[1]) };
   let errorCode: FailureDetails['errorCode'] = 'UNKNOWN';
   if (name === 'AbortError' || message === '작업을 취소했습니다.') errorCode = 'ABORTED';
-  else if (name === 'TimeoutError') errorCode = 'TIMEOUT';
+  else if (name === 'TimeoutError' || message === '재생 페이지의 응답을 기다리는 시간이 초과됐습니다.') errorCode = 'TIMEOUT';
   else if (message === '암호화·DRM 스트림은 지원하지 않습니다.') errorCode = 'UNSUPPORTED_ENCRYPTION';
   else if (message === '현재 로컬 버전은 완료된 VOD 목록만 지원합니다.') errorCode = 'VOD_REQUIRED';
-  else if (/^원본 재생 페이지의 미디어 요청에 실패했습니다\.|^페이지 미디어 연결|^원본 페이지/.test(message)) errorCode = 'SOURCE_PAGE_ERROR';
+  else if (/^원본 재생 페이지의 미디어 요청에 실패했습니다\.|^페이지 미디어 연결|^원본 페이지|^원본 재생 페이지와 연결이 끊겼습니다\.|^페이지 미디어 요청 실패/.test(message)) errorCode = 'SOURCE_PAGE_ERROR';
   else if (/바이트 범위|미디어 구간|조각 범위/.test(message)) errorCode = 'INVALID_RANGE';
   else if (/한도|허용 범위를 초과/.test(message)) errorCode = 'LIMIT_EXCEEDED';
   else if (/내부 검사|내부 위험 검사/.test(message)) errorCode = 'INTERNAL_SCAN';

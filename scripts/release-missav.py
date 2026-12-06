@@ -1,4 +1,4 @@
-"""Verify three freshly built products and publish the immutable 1.20.12 release."""
+"""Verify three freshly built products and publish the immutable 1.20.13 release."""
 import argparse
 import hashlib
 import importlib.util
@@ -13,7 +13,7 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parent.parent
 REPO = 'P-JSL/myapps'
-VERSION = '1.20.12'
+VERSION = '1.20.13'
 TAG = 'v' + VERSION
 RELEASE_REF = 'refs/heads/main'
 PRODUCTS = ['my-video-app-extension-standard.zip', 'my-video-app-extension-missav.zip', 'my-video-app-desktop-windows-x64.zip']
@@ -195,7 +195,7 @@ def prepare(directory):
     names.append('RELEASE-CONTENTS.json')
     (directory / 'SHA256SUMS-RELEASE.txt').write_text(''.join(sha(directory / name) + '  ' + name + '\n' for name in names), encoding='utf-8')
     names.append('SHA256SUMS-RELEASE.txt')
-    (directory / 'release-notes.md').write_text(f'''**v{VERSION}**은 Windows 앱의 yt-dlp를 2026.12.06 (PyPI 2026.12.6), EJS를 0.9.0으로 업데이트합니다. 공식 YouTube 추출기와 네트워크 수정 사항을 반영하며 기존 다운로드 형식 선택, 로컬 JavaScript 실행, 보안 검증 및 실행 로그를 유지합니다. 내장 런타임으로 통제된 로컬 영상·음성 다운로드와 병합을 검증합니다. 실제 YouTube 서비스의 다운로드 성공률이나 속도 향상을 보장하지 않습니다.
+    (directory / 'release-notes.md').write_text(f'''**v{VERSION}**은 Chrome 확장 2종의 HLS/DASH 다운로드 실패 진단을 개선합니다. 재생목록 요청·파싱, 조각 요청, Worker 실행, 저장소 및 병합 단계와 HTTP 상태, 안전한 오류 코드, 요청 경로, 재시도 작업 ID를 기록합니다. 원본 URL·인증 정보 및 오류 원문은 실행 로그에 저장하지 않습니다. 기존 yt-dlp/EJS, 다운로드 및 보안 정책은 유지합니다.
 
 로컬 패키징은 일반판과 MissAV판의 ZIP을 각각 생성합니다. 소스 ZIP은 Git이 추적하는 프로젝트 파일을 기준으로 구성합니다.
 
