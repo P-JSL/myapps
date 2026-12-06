@@ -20,6 +20,11 @@ PRODUCTS = ['my-video-app-extension-standard.zip', 'my-video-app-extension-missa
 ANTIVIRUS_HELPER = 'my-video-app-antivirus-helper.zip'
 ANTIVIRUS_SETUP = 'my-video-app-antivirus-setup-windows-x64.exe'
 SPEED_REPORT = 'reports/LARGE_VIDEO_SPEED_COMPARISON.json'
+# Immutable historical evidence from v1.20.6. Its ten recorded source hashes
+# were independently checked against this published commit, not today's HEAD.
+SPEED_MEASURED_RELEASE = 'v1.20.6'
+SPEED_MEASURED_RELEASE_COMMIT = '5e26de9fff287d80e920d342f3c5d7fa575012ca'
+SPEED_REPORT_SHA256 = '883b46908e899195bf50ed4cb48a317aba4211e6496f7f1aa2550e301c02a356'
 SPEED_SOURCES = (
     'scripts/build-local.mjs', 'scripts/project.mjs', 'scripts/lib/browser-sha256.mjs', 'scripts/lib/protect-build.mjs',
     'src/local/page-fetch.ts', 'src/local/disk-assets.ts', 'src/local/large-stream-worker.ts', 'src/local/offscreen.ts',
@@ -79,10 +84,20 @@ def verify_speed_evidence(evidence):
     require(evidence.get('baselineTag') == 'v1.20.5' and evidence.get('chromeAPIsMocked') is False
             and evidence.get('fixture') == 'owned-synthetic-hls' and evidence.get('platform') == 'linux',
             'Large video benchmark conditions are missing')
-    require(evidence.get('sourceSha256') == {name: sha(ROOT / name) for name in SPEED_SOURCES},
-            'Large video benchmark source differs from release')
+    # Verify the historical report against the immutable released bytes.
+    # Source changes in newer releases do not invalidate a historical measurement.
+    require(sha(ROOT / SPEED_REPORT) == SPEED_REPORT_SHA256, 'Large video historical benchmark report identity mismatch')
+    historical = read_json(ROOT / SPEED_REPORT)
+    recorded_sources = historical.get('sourceSha256', {})
+    require(set(recorded_sources) == set(SPEED_SOURCES)
+            and all(re.fullmatch(r'[a-f0-9]{64}', value) for value in recorded_sources.values())
+            and evidence.get('sourceSha256') == recorded_sources,
+            'Large video benchmark source differs from historical evidence')
+    require(evidence.get('hashWasmIntegrity') == historical.get('hashWasmIntegrity'),
+            'Large video benchmark hasher differs from historical evidence')
+    changed_sources = [name for name in SPEED_SOURCES if sha(ROOT / name) != recorded_sources[name]]
     lock = read_json(ROOT / 'package-lock.json')['packages']['node_modules/hash-wasm']
-    require(evidence.get('hashWasmIntegrity') == lock['integrity'], 'Large video benchmark hasher differs from release')
+    hasher_matches = lock['integrity'] == historical['hashWasmIntegrity']
     rows = evidence.get('runs', [])
     require([row.get('method') for row in rows] == ['candidate', 'baseline', 'baseline', 'candidate'], 'Missing paired large video runs')
     digest = evidence.get('savedFileSha256', '')
@@ -99,9 +114,14 @@ def verify_speed_evidence(evidence):
     fast = sum(times['candidate']) / 2
     minimum = (1 - max(times['candidate']) / min(times['baseline'])) * 100
     require(minimum >= 30, 'Large video save-time reduction must meet the 30 percent target')
+    require(evidence == historical, 'Large video benchmark differs from the immutable historical report')
     return {'baselineMeanMs': base, 'candidateMeanMs': fast, 'timeReductionPercent': (1 - fast / base) * 100,
             'minimumObservedReductionPercent': minimum,
-            'savedBytes': evidence['savedBytes'], 'savedFileSha256': digest, 'fixture': evidence['fixture']}
+            'savedBytes': evidence['savedBytes'], 'savedFileSha256': digest, 'fixture': evidence['fixture'],
+            'measuredRelease': SPEED_MEASURED_RELEASE, 'measuredReleaseCommit': SPEED_MEASURED_RELEASE_COMMIT,
+            'reportSha256': SPEED_REPORT_SHA256, 'currentReleaseBenchmarked': False,
+            'currentSourcesMatchHistorical': not changed_sources, 'changedSourceFiles': changed_sources,
+            'currentHasherMatchesHistorical': hasher_matches}
 
 
 def verify(directory, commit):
@@ -189,7 +209,7 @@ def prepare(directory):
     contents = {'tag': TAG, 'version': VERSION, 'sourceCommit': commit, 'standardExtensionRebuilt': True,
                 'desktopSupports': ['YouTube', 'ordinary direct media', 'MissAV'],
                 'extensionFolders': {'standard': 'extensions/standard', 'missav': 'extensions/missav'},
-                'largeVideoBenchmark': {'measuredRelease': 'v1.20.6', **speed},
+                'largeVideoBenchmark': speed,
                 'files': {name: {'sha256': sha(directory / name), 'bytes': (directory / name).stat().st_size} for name in names}}
     (directory / 'RELEASE-CONTENTS.json').write_text(json.dumps(contents, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
     names.append('RELEASE-CONTENTS.json')
@@ -212,7 +232,7 @@ def prepare(directory):
 
 Windows 데스크톱 회귀 검사, 앱 GUI 검사 7개, 두 확장 설치 후 UI 검사 각 5개, MissAV 설치 검사 7개, 백신 도우미 전환·연결·검사·제거 검사를 통과했습니다. [Windows 검증 방법](https://github.com/{REPO}/blob/{commit}/reports/WINDOWS_VERIFICATION_PLAN.ko.md)
 
-대용량 저장 속도 수치는 v1.20.6에서 측정했습니다. [측정 방법과 원본 수치](https://github.com/{REPO}/blob/{commit}/reports/RELEASE_1_20_6.ko.md)
+대용량 저장 속도 수치는 v1.20.6의 과거 측정값입니다. 이번 릴리스에서는 동일한 대용량 성능 비교를 새로 수행하지 않았으며, 현재 소스와 측정 당시 소스의 차이는 RELEASE-CONTENTS.json에 명시합니다. [측정 방법과 원본 수치](https://github.com/{REPO}/blob/{SPEED_MEASURED_RELEASE_COMMIT}/reports/RELEASE_1_20_6.ko.md)
 
 출시 ZIP과 소스, 선택적 백신 도우미, 검증 JSON 및 파일별 SHA-256을 함께 제공합니다. [소스 커밋](https://github.com/{REPO}/commit/{commit})
 ''', encoding='utf-8')

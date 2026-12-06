@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['package.json', '.github/workflows/release-missav.yml', 'tests/missav-build.test.ts', 'desktop/engine.py', 'desktop/test_engine.py', 'desktop/test_v18_restore.py']
+    paths: ['package.json', '.github/workflows/release-missav.yml', 'tests/missav-build.test.ts', 'desktop/engine.py', 'desktop/test_engine.py', 'desktop/test_v18_restore.py', 'scripts/release-missav.py', 'tests/test_missav_release.py']
 
 permissions:
   contents: read

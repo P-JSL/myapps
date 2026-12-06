@@ -78,11 +78,37 @@ class ReleaseTests(unittest.TestCase):
 
     def test_large_video_benchmark_requires_identical_files_and_at_least_30_percent_reduction(self):
         evidence = release.read_json(ROOT / release.SPEED_REPORT)
-        self.assertGreaterEqual(release.verify_speed_evidence(evidence)['minimumObservedReductionPercent'], 30)
+        result = release.verify_speed_evidence(evidence)
+        self.assertGreaterEqual(result['minimumObservedReductionPercent'], 30)
+        self.assertEqual(result['measuredRelease'], 'v1.20.6')
+        self.assertFalse(result['currentReleaseBenchmarked'])
         for changed in [{'fullVideoVerified': False}, {'savedFileSha256': 'b' * 64}, {'downloadElapsedMs': 110_000}]:
             rows = [{**evidence['runs'][0], **changed}, *evidence['runs'][1:]]
             with self.assertRaisesRegex(ValueError, '([Ll]arge video|30 percent)'):
                 release.verify_speed_evidence({**evidence, 'runs': rows})
+
+    def test_historical_benchmark_reports_current_source_changes_without_claiming_current_speed(self):
+        evidence = release.read_json(ROOT / release.SPEED_REPORT)
+        changed = release.SPEED_SOURCES[0]
+        original_sha = release.sha
+        with mock.patch.object(release, 'sha', side_effect=lambda path: '0' * 64 if Path(path) == ROOT / changed else original_sha(path)):
+            result = release.verify_speed_evidence(evidence)
+        self.assertIn(changed, result['changedSourceFiles'])
+        self.assertFalse(result['currentSourcesMatchHistorical'])
+        self.assertFalse(result['currentReleaseBenchmarked'])
+
+    def test_historical_benchmark_rejects_modified_report_and_source_evidence(self):
+        evidence = release.read_json(ROOT / release.SPEED_REPORT)
+        original_sha = release.sha
+        with mock.patch.object(release, 'sha', side_effect=lambda path: '0' * 64 if Path(path) == ROOT / release.SPEED_REPORT else original_sha(path)):
+            with self.assertRaisesRegex(ValueError, 'historical benchmark report identity mismatch'):
+                release.verify_speed_evidence(evidence)
+        modified_sources = {**evidence['sourceSha256'], release.SPEED_SOURCES[0]: '0' * 64}
+        with self.assertRaisesRegex(ValueError, 'source differs from historical evidence'):
+            release.verify_speed_evidence({**evidence, 'sourceSha256': modified_sources})
+        modified_rows = [{**evidence['runs'][0], 'downloadElapsedMs': 70000}, *evidence['runs'][1:]]
+        with self.assertRaisesRegex(ValueError, 'immutable historical report'):
+            release.verify_speed_evidence({**evidence, 'runs': modified_rows})
 
 
 if __name__ == '__main__': unittest.main()
