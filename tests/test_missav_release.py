@@ -42,16 +42,15 @@ class ReleaseTests(unittest.TestCase):
             self.assertEqual(command.call_count, 1)
             self.assertEqual(command.call_args.args[0][1], 'api')
 
-    def test_original_assets_cannot_be_substituted(self):
+    def test_antivirus_helper_must_match_the_release_source(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory)
-            for name in release.PINNED: (path / name).write_bytes(b'changed')
-            with self.assertRaisesRegex(ValueError, 'Original asset changed'): release.verify(path, 'a' * 40)
+            with ZipFile(path / release.ANTIVIRUS_HELPER, 'w') as archive:
+                archive.writestr('my-video-app-antivirus-helper/antivirus_host.py', b'changed')
+            with self.assertRaisesRegex(ValueError, 'Antivirus helper differs'): release.verify(path, 'a' * 40)
 
-    def test_tag_and_unchanged_helper_remain_fixed(self):
+    def test_release_tag_and_publication_guards(self):
         self.assertEqual(release.TAG, 'v1.20.9')
-        self.assertNotIn('my-video-app-extension-standard.zip', release.PINNED)
-        self.assertEqual(release.PINNED['my-video-app-antivirus-helper.zip'], '88818c9cc0ea443be213ac0c2c20cbeebf3796444026824ac3f9306aef55c959')
         source = (ROOT / 'scripts/release-missav.py').read_text(encoding='utf-8')
         self.assertIn("'--latest=false'", source)
         self.assertIn("'make_latest': 'true'", source)

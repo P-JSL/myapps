@@ -62,6 +62,23 @@ def validate_file(path: object) -> Path:
     return candidate
 
 
+def open_local_file(path: Path):
+    flags = (os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_NOFOLLOW", 0)
+             | getattr(os, "O_NONBLOCK", 0))
+    return os.fdopen(os.open(path, flags), "rb")
+
+
+def current_path_identity(path: Path) -> tuple:
+    validate_file(str(path))
+    # Compare identities from open handles. On Windows lstat and fstat can
+    # report different file metadata for the same unchanged path.
+    with open_local_file(path) as current:
+        info = os.fstat(current.fileno())
+        if not stat.S_ISREG(info.st_mode) or getattr(info, "st_file_attributes", 0) & 0x400:
+            raise ValueError("Only regular files can be scanned.")
+        return identity(info)
+
+
 def run_tool(arguments: list[str], timeout: int = SCAN_TIMEOUT) -> tuple[int, str]:
     """Never invoke a shell; stop immediately at a bounded scanner-output limit."""
     process = subprocess.Popen(arguments, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
@@ -392,12 +409,9 @@ def scan_request(request: object) -> dict:
         return reply(request_id, "error", message="Unsupported or invalid scan request.")
     try:
         source = validate_file(request["path"])
-        flags = (os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_NOFOLLOW", 0)
-                 | getattr(os, "O_NONBLOCK", 0))
-        descriptor = os.open(source, flags)
-        with os.fdopen(descriptor, "rb") as original, tempfile.TemporaryDirectory(prefix="my-video-app-av-") as directory:
+        with open_local_file(source) as original, tempfile.TemporaryDirectory(prefix="my-video-app-av-") as directory:
             before = os.fstat(original.fileno())
-            if not stat.S_ISREG(before.st_mode) or identity(before) != identity(source.lstat()):
+            if not stat.S_ISREG(before.st_mode) or identity(before) != current_path_identity(source):
                 raise ValueError("The file changed before scanning.")
             if before.st_size > MAX_FILE:
                 raise ValueError("The file exceeds the local antivirus scan size limit.")
@@ -430,8 +444,7 @@ def scan_request(request: object) -> dict:
             except (OSError, ValueError, RuntimeError, KeyError) as error:
                 result = {"status": "error", "engine": "none", "message": clean_text(str(error)) or "The local scan failed."}
             # Check the actual current path, not only the original open descriptor.
-            validate_file(str(source))
-            if identity(before) != identity(source.lstat()):
+            if identity(before) != current_path_identity(source):
                 raise ValueError("The downloaded file changed during scanning; scan it again.")
             # Bind the built-in result to verified current bytes for every
             # external status, including unavailable/error. A changed path or
@@ -440,8 +453,7 @@ def scan_request(request: object) -> dict:
             current = hashlib.file_digest(original, "sha256").hexdigest()
             if current != digest.hexdigest() or identity(before) != identity(os.fstat(original.fileno())):
                 raise ValueError("The downloaded bytes changed during scanning; scan them again.")
-            validate_file(str(source))
-            if identity(before) != identity(source.lstat()):
+            if identity(before) != current_path_identity(source):
                 raise ValueError("The downloaded path changed during verification; scan it again.")
             result.update(sha256=current, size=copied, internalScan=internal)
             return reply(request_id, **result)

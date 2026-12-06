@@ -16,8 +16,8 @@ REPO = 'P-JSL/myapps'
 VERSION = '1.20.9'
 TAG = 'v' + VERSION
 RELEASE_REF = 'refs/heads/codex/release-' + VERSION
-PINNED = {'my-video-app-antivirus-helper.zip': '88818c9cc0ea443be213ac0c2c20cbeebf3796444026824ac3f9306aef55c959'}
 PRODUCTS = ['my-video-app-extension-standard.zip', 'my-video-app-extension-missav.zip', 'my-video-app-desktop-windows-x64.zip']
+ANTIVIRUS_HELPER = 'my-video-app-antivirus-helper.zip'
 ANTIVIRUS_SETUP = 'my-video-app-antivirus-setup-windows-x64.exe'
 SPEED_REPORT = 'reports/LARGE_VIDEO_SPEED_COMPARISON.json'
 SPEED_SOURCES = (
@@ -106,11 +106,9 @@ def verify_speed_evidence(evidence):
 
 def verify(directory, commit):
     directory = Path(directory)
-    for name, digest in PINNED.items():
-        require(sha(directory / name) == digest, 'Original asset changed: ' + name)
     helper_files = {'README.ko.md', 'antivirus_host.py', 'windows_antivirus.py', 'internal_scan.py', 'install.py'}
-    require(zip_inventory(directory / 'my-video-app-antivirus-helper.zip', 'my-video-app-antivirus-helper/')
-            == {name: sha(ROOT / 'native' / name) for name in helper_files}, 'Pinned antivirus helper differs from current source')
+    require(zip_inventory(directory / ANTIVIRUS_HELPER, 'my-video-app-antivirus-helper/')
+            == {name: sha(ROOT / 'native' / name) for name in helper_files}, 'Antivirus helper differs from current source')
     setup = read_json(directory / 'ANTIVIRUS-SETUP-VALIDATION.json')
     with (directory / ANTIVIRUS_SETUP).open('rb') as executable:
         require(executable.read(2) == b'MZ', 'Antivirus installer is not a Windows executable')
@@ -182,7 +180,7 @@ def prepare(directory):
     helper = importlib.util.module_from_spec(spec); spec.loader.exec_module(helper)
     helper.source_zip(directory / 'my-video-app-source.zip', commit)
     (directory / 'DOWNLOAD-SPEED-COMPARISON.json').write_bytes((ROOT / SPEED_REPORT).read_bytes())
-    names = PRODUCTS + list(PINNED) + [ANTIVIRUS_SETUP, 'ANTIVIRUS-SETUP-VALIDATION.json',
+    names = PRODUCTS + [ANTIVIRUS_HELPER, ANTIVIRUS_SETUP, 'ANTIVIRUS-SETUP-VALIDATION.json',
         'DOWNLOAD-SPEED-COMPARISON.json', 'my-video-app-source.zip', 'WINDOWS-VALIDATION.json', 'WINDOWS-GUI-VALIDATION.json',
         'STANDARD-BUILD.json', 'MISSAV-BUILD.json', 'STANDARD-UI-VALIDATION.json', 'MISSAV-UI-VALIDATION.json',
         'INSTALLED-EXTENSION-VALIDATION.json']
@@ -195,7 +193,7 @@ def prepare(directory):
     names.append('RELEASE-CONTENTS.json')
     (directory / 'SHA256SUMS-RELEASE.txt').write_text(''.join(sha(directory / name) + '  ' + name + '\n' for name in names), encoding='utf-8')
     names.append('SHA256SUMS-RELEASE.txt')
-    (directory / 'release-notes.md').write_text(f'''**v{VERSION}**은 받은 파일을 옮긴 뒤 원래 저장 위치가 사라졌을 때도 Chrome 확장에서 검토 기록을 마칠 수 있습니다. 기록에는 저장 위치를 확인할 수 없다는 안내가 표시됩니다. Chrome이 경고하거나 검사 중인 파일은 Chrome 다운로드 화면에서 확인하세요.
+    (directory / 'release-notes.md').write_text(f'''**v{VERSION}**은 받은 파일을 옮긴 뒤 원래 저장 위치가 사라졌을 때도 Chrome 확장에서 검토 기록을 마칠 수 있습니다. 기록에는 저장 위치를 확인할 수 없다는 안내가 표시됩니다. Windows 백신 도우미에서 같은 파일을 변경된 파일로 잘못 판단하던 문제도 수정했습니다.
 
 | 설치 파일 | 용도 |
 | --- | --- |

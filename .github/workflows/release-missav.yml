@@ -84,6 +84,12 @@ jobs:
         run: |
           node node_modules/playwright-core/cli.js install chromium
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Build and test the Windows antivirus installer and uninstaller
+        run: |
+          python -B scripts/build-antivirus-setup.py --app-root "$env:MYVIDEOAPP_TEST_ROOT" 2>&1 | Tee-Object artifacts/antivirus-setup-build.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node tests/antivirus-setup-windows.mjs 2>&1 | Tee-Object artifacts/antivirus-setup-test.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Build and operate both freshly installed extension variants
         run: |
           foreach ($variant in @('standard', 'missav')) {
@@ -104,19 +110,6 @@ jobs:
           node tests/missav-installed-browser.mjs 2>&1 | Tee-Object artifacts/installed-extension.log
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Copy-Item .cache/missav-installed-browser/INSTALLED-EXTENSION-VALIDATION.json artifacts/INSTALLED-EXTENSION-VALIDATION.json
-      - name: Build and test the Windows antivirus installer and uninstaller
-        run: |
-          python -B scripts/build-antivirus-setup.py --app-root "$env:MYVIDEOAPP_TEST_ROOT" 2>&1 | Tee-Object artifacts/antivirus-setup-build.log
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          node tests/antivirus-setup-windows.mjs 2>&1 | Tee-Object artifacts/antivirus-setup-test.log
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Retain the unchanged optional antivirus helper
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          Remove-Item artifacts/my-video-app-antivirus-helper.zip
-          gh release download v1.19.4-bundle.1 --repo $env:GITHUB_REPOSITORY --dir artifacts --pattern my-video-app-antivirus-helper.zip
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Prepare and verify the exact release archives
         run: |
           python -B scripts/release-missav.py --artifacts artifacts
