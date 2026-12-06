@@ -18,7 +18,7 @@ test('antivirus toggle UI preserves settings and permissions across delayed or f
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   let browser;
   try {
-    browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? '/usr/bin/chromium', headless: true, args: ['--no-sandbox'] });
+    browser = await chromium.launch({ ...(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {}), headless: true, args: ['--no-sandbox'] });
     const context = await browser.newContext();
     await context.addInitScript(() => {
       window.__enabled = true; window.__commands = []; window.__permissions = 0;

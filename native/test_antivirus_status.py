@@ -144,7 +144,7 @@ class AntivirusStatusTests(unittest.TestCase):
         for response, code, expected in [("ClamAV 1.4.3/12345/date", 0, "ready"), ("", 0, "error"), ("ClamAV 1.4.3", 2, "error")]:
             with self.subTest(response=response), patch.object(HOST, "run_tool", return_value=(code, response)) as tool:
                 self.assertEqual(HOST.clamav_readiness(Path("/usr/bin/clamscan"))["status"], expected)
-                self.assertEqual(tool.call_args.args[0], ["/usr/bin/clamscan", "--version"])
+                self.assertEqual(tool.call_args.args[0], [str(Path("/usr/bin/clamscan")), "--version"])
 
     def test_amsi_readiness_initializes_and_releases_handles_without_scan(self):
         calls = []

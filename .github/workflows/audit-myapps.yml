@@ -33,11 +33,15 @@ jobs:
       - name: Install locked dependencies
         run: npm ci --no-audit --no-fund
       - name: Strict TypeScript and source audit
-        run: |
-          npm run typecheck
-          npm run check:source
+        run: npm run typecheck
+      - name: Source graph audit
+        if: success() || failure()
+        run: npm run check:source
       - name: Focused optimization and download regressions
         run: node --experimental-strip-types --test tests/local.test.ts tests/download.test.ts tests/activity-log.test.ts tests/disk-assets.test.ts tests/parallel-download.test.ts tests/page-fetch.test.ts tests/missav-build.test.ts tests/algorithm-state.test.ts
+      - name: Install pinned Chromium for real UI tests
+        if: success() || failure()
+        run: node node_modules/playwright-core/cli.js install chromium
       - name: Full JavaScript regression
         if: success() || failure()
         run: npm test

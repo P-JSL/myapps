@@ -27,6 +27,17 @@ class AntivirusHostTests(unittest.TestCase):
         self.request = {"version": 1, "action": "scan", "requestId": "test-request-1", "path": str(self.video)}
         self.config_patch = patch.object(HOST, "CONFIG_PATH", self.root / "absent-config.json")
         self.config_patch.start()
+        # Exercise the real subprocess pipe/timeout/output code on Windows
+        # using Python to launch our harmless fixture, not a Unix shebang.
+        self.real_run_tool = HOST.run_tool
+        self.fixture_tool = patch.object(HOST, "run_tool", side_effect=self.run_fixture_tool)
+        self.fixture_tool.start()
+        self.addCleanup(self.fixture_tool.stop)
+
+    def run_fixture_tool(self, arguments, *args, **kwargs):
+        if os.name == "nt" and Path(arguments[0]) == self.root / "clamscan":
+            arguments = [sys.executable, "-I", *arguments]
+        return self.real_run_tool(arguments, *args, **kwargs)
 
     def tearDown(self):
         self.config_patch.stop()
@@ -46,7 +57,12 @@ class AntivirusHostTests(unittest.TestCase):
             snapshots.append(snapshot)
             self.assertEqual(snapshot.read_bytes(), self.payload)
             self.assertNotEqual(snapshot, self.video)
-            self.assertEqual(snapshot.stat().st_mode & 0o077, 0)
+            # Windows st_mode does not represent ACLs. Keep the POSIX mode
+            # assertion on POSIX and verify isolation/lifetime on both systems.
+            if os.name != "nt":
+                self.assertEqual(snapshot.stat().st_mode & 0o077, 0)
+            self.assertEqual(snapshot.parent.name.split("my-video-app-av-", 1)[0], "")
+            self.assertNotEqual(snapshot.parent, self.video.parent)
             return {"status": "clean", "engine": "test-local-engine"}
 
         with patch.object(HOST, "select_scanner", return_value=scanner):
@@ -60,7 +76,8 @@ class AntivirusHostTests(unittest.TestCase):
 
     def test_real_fake_clamav_subprocess_detection_is_not_removed(self):
         executable = self.fake_clamav("download.mp4: Harmless.Test.Signature FOUND", 1)
-        with patch.object(HOST, "clamav_path", return_value=executable):
+        with patch.object(HOST, "load_config", return_value={"scanner": "clamav"}), \
+                patch.object(HOST, "clamav_path", return_value=executable):
             result = HOST.scan_request(self.request)
         self.assertEqual(result["status"], "infected")
         self.assertEqual(result["threats"], ["Harmless.Test.Signature"])

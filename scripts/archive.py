@@ -56,7 +56,7 @@ def source_files():
 for name, source, prefix, allowed in packages:
     included = set()
     with ZipFile(out / name, 'w', compression=ZIP_DEFLATED, compresslevel=9) as archive:
-        for path in sorted(source_files() if source == root else source.rglob('*')):
+        for path in sorted(source_files() if source == root else source.rglob('*'), key=lambda item: item.relative_to(source).as_posix()):
             relative = path.relative_to(source)
             if source == root and (source_exclusions.intersection(relative.parts) or relative.as_posix() in private_configs
                                    or path.name == '.env' or path.name.startswith('.env.')):
@@ -86,6 +86,7 @@ for alias, name in aliases.items():
     shutil.copyfile(out / name, out / alias)
 lines = []
 for name in [item[0] for item in packages] + list(aliases):
-    lines.append(hashlib.sha256((out / name).read_bytes()).hexdigest() + '  ' + name)
-(out / 'SHA256SUMS').write_text('\n'.join(lines) + '\n')
+    with (out / name).open('rb') as stream:
+        lines.append(hashlib.file_digest(stream, 'sha256').hexdigest() + '  ' + name)
+(out / 'SHA256SUMS').write_text('\n'.join(lines) + '\n', encoding='utf-8', newline='\n')
 print('\n'.join(lines))

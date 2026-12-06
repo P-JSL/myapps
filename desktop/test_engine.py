@@ -387,8 +387,19 @@ class SubprocessCancellationTests(unittest.TestCase):
         self.assertTrue(child_pid.exists())
         pid = int(child_pid.read_text())
         state_path = Path(f"/proc/{pid}/stat")
-        if state_path.exists():
-            self.assertEqual(state_path.read_text().split()[2], "Z")
+        # /proc entries can disappear between exists() and read_text() as
+        # init reaps the killed child. Both absence and a zombie mean it exited.
+        deadline = time.monotonic() + 2
+        while True:
+            try:
+                state = state_path.read_text().rsplit(")", 1)[1].split()[0]
+            except (FileNotFoundError, ProcessLookupError):
+                break
+            if state == "Z":
+                break
+            if time.monotonic() >= deadline:
+                self.fail("Cancelled extraction left a live descendant: " + state)
+            time.sleep(0.01)
 
     def test_runtime_timeout_and_output_limit_do_not_expose_child_diagnostics(self):
         for arguments, keywords in (([sys.executable, "-c", "import time;time.sleep(60)"], {"timeout": 0.1}),

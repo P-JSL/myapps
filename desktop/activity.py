@@ -307,7 +307,9 @@ class ActivityLog:
                             self._failed()
                         if len(rows) >= limit:
                             break
-                return sorted(rows, key=lambda row: row["timestamp"])[-limit:]
+                # Candidates were collected newest-first. Stable sorting must
+                # preserve append order when the OS clock gives equal timestamps.
+                return sorted(reversed(rows), key=lambda row: row["timestamp"])[-limit:]
         except Exception:
             self._failed()
             return []

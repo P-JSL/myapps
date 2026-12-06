@@ -270,6 +270,23 @@ class ActivityLogTests(_OfflineCase):
             self.assert_schema(row)
         self.assert_private(rows)
 
+    def test_equal_timestamps_preserve_append_order_in_memory_and_on_disk(self):
+        log = self.make_log()
+        stamp = "2026-12-06T12:00:00.000000Z"
+        original = log._row
+
+        def same_time(*args):
+            row = original(*args)
+            row["timestamp"] = stamp
+            return row
+
+        with patch.object(log, "_row", side_effect=same_time):
+            for index in range(6):
+                log.emit("download.progress", downloaded=index)
+        self.assertEqual([row["detail"]["downloaded"] for row in log.recent(limit=3)], [3, 4, 5])
+        log._memory.clear()
+        self.assertEqual([row["detail"]["downloaded"] for row in log.recent(limit=3)], [3, 4, 5])
+
     def test_recent_limit_and_warning_error_filter(self):
         log = self.make_log()
         for index, level in enumerate(("INFO", "WARNING", "DEBUG", "ERROR", "INFO", "CRITICAL", "INFO")):
