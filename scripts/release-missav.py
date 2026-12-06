@@ -1,4 +1,4 @@
-"""Verify three freshly built products and publish the immutable 1.20.6 release."""
+"""Verify three freshly built products and publish the immutable 1.20.7 release."""
 import argparse
 import hashlib
 import importlib.util
@@ -13,7 +13,7 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parent.parent
 REPO = 'P-JSL/myapps'
-VERSION = '1.20.6'
+VERSION = '1.20.7'
 TAG = 'v' + VERSION
 RELEASE_REF = 'refs/heads/codex/release-' + VERSION
 PINNED = {'my-video-app-antivirus-helper.zip': '88818c9cc0ea443be213ac0c2c20cbeebf3796444026824ac3f9306aef55c959'}
@@ -62,13 +62,13 @@ def tree_identity(inventory):
 def verify_installed_evidence(installed, identity):
     require(installed.get('buildSha256') == identity and installed.get('version') == VERSION
             and installed.get('extensionInstalled') is True and installed.get('chromeAPIsMocked') is False
-            and len(installed.get('checks', [])) == 6 and installed.get('errors') == [], 'Real installed-extension checks are missing')
+            and len(installed.get('checks', [])) == 7 and installed.get('errors') == [], 'Real installed-extension checks are missing')
 
 
 def verify_ui_evidence(evidence, identity, variant):
     require(evidence.get('platform') == 'win32' and evidence.get('variant') == variant
             and evidence.get('buildSha256') == identity and evidence.get('chromeAPIsMocked') is False
-            and evidence.get('startsAndRetriesUseUI') is True and len(evidence.get('checks', [])) == 3
+            and evidence.get('startsAndRetriesUseUI') is True and len(evidence.get('checks', [])) == 4
             and evidence.get('errors') == [] and len(evidence.get('downloads', [])) == 3
             and all(row.get('state') == 'complete' and row.get('bytes', 0) > 0 for row in evidence['downloads']),
             'Real installed-extension UI evidence mismatch: ' + variant)
@@ -112,7 +112,7 @@ def verify(directory, commit):
             == {name: sha(ROOT / 'native' / name) for name in helper_files}, 'Pinned antivirus helper differs from current source')
     windows = read_json(directory / 'WINDOWS-VALIDATION.json')
     require(windows.get('commit') == commit and windows.get('version') == VERSION
-            and windows.get('platform') == 'windows-x64' and windows.get('scope') == 'release-three-variants-v1206', 'Windows validation provenance mismatch')
+            and windows.get('platform') == 'windows-x64' and windows.get('scope') == 'release-three-variants', 'Windows validation provenance mismatch')
     require(windows.get('nativeMissavTests') == 12 and windows.get('nativeGuiTests') == 1
             and windows.get('directHlsTests') == 4 and windows.get('nativeDownloadGuiChecks') == 7, 'Windows runtime checks are missing')
     require(windows.get('desktopSha256') == sha(directory / PRODUCTS[2]), 'Windows validation belongs to another ZIP')
@@ -180,24 +180,26 @@ def prepare(directory):
         'INSTALLED-EXTENSION-VALIDATION.json']
     contents = {'tag': TAG, 'version': VERSION, 'sourceCommit': commit, 'standardExtensionRebuilt': True,
                 'desktopSupports': ['YouTube', 'ordinary direct media', 'MissAV'],
-                'extensionFolders': {'standard': 'extensions/standard', 'missav': 'extensions/missav'}, 'largeVideoBenchmark': speed,
-                'previousFullSuites': 'not repeated per user',
+                'extensionFolders': {'standard': 'extensions/standard', 'missav': 'extensions/missav'},
+                'largeVideoBenchmark': {'measuredRelease': 'v1.20.6', **speed},
                 'files': {name: {'sha256': sha(directory / name), 'bytes': (directory / name).stat().st_size} for name in names}}
     (directory / 'RELEASE-CONTENTS.json').write_text(json.dumps(contents, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
     names.append('RELEASE-CONTENTS.json')
     (directory / 'SHA256SUMS-RELEASE.txt').write_text(''.join(sha(directory / name) + '  ' + name + '\n' for name in names), encoding='utf-8')
     names.append('SHA256SUMS-RELEASE.txt')
-    (directory / 'release-notes.md').write_text(f'''**v{VERSION}**에서 대용량 영상의 Chrome 내부 전송과 전체 파일 SHA-256 계산을 최적화했습니다. Linux에서 같은 합성 HLS 영상을 MissAV판으로 각 방식 두 번 저장했습니다. **평균 {speed['baselineMeanMs'] / 1000:.2f}초에서 {speed['candidateMeanMs'] / 1000:.2f}초로 {speed['timeReductionPercent']:.1f}% 줄었고**, 네 파일의 SHA-256이 일치했습니다. [측정 방법과 원본 수치](https://github.com/{REPO}/blob/{commit}/reports/RELEASE_1_20_6.ko.md)
+    (directory / 'release-notes.md').write_text(f'''**v{VERSION}**에서는 Chrome 확장이 재생 탭에 연결되지 않을 때 탭을 새로고침할 수 있습니다. MissAV판은 HLS 상위 재생목록에 서명 없는 주소가 있어도, 원본 재생 탭에서 확인한 같은 화질의 서명된 주소를 사용합니다.
 
 | 설치 파일 | 용도 |
 | --- | --- |
 | **my-video-app-extension-standard.zip** | 일반판 Chrome 확장 |
-| **my-video-app-extension-missav.zip** | 이번 속도 개선이 적용된 MissAV 지원 Chrome 확장 |
+| **my-video-app-extension-missav.zip** | MissAV 감지와 HLS 다운로드를 지원하는 Chrome 확장 |
 | **my-video-app-desktop-windows-x64.zip** | 일반 직접 미디어·YouTube와 MissAV를 한 앱에서 지원하는 Windows x64 포터블 앱 |
 
 확장 ZIP을 풀고 `my-video-app-standard/` 또는 `my-video-app-missav/` 중 하나를 Chrome에 로드한 뒤 재생 탭을 새로고침하세요. Windows ZIP은 새 폴더에 전체 압축 해제한 뒤 `My Video App.exe`를 실행하세요.
 
-Windows 앱의 GUI 검사 7개, 두 확장의 설치 후 UI 검사 각 3개, MissAV 설치 검사 6개, HLS·TLS 회귀 검사를 통과했습니다. 속도 수치는 약 {speed['savedBytes'] / 1_000_000_000:.2f}GB의 합성 파일을 사용한 Chrome 측정값입니다. 실사이트 Windows 속도 비교는 기준판에서 HTTP 403이 발생해 완료하지 못했습니다. [Windows 검증 방법](https://github.com/{REPO}/blob/{commit}/reports/WINDOWS_VERIFICATION_PLAN.ko.md)
+Windows 앱의 GUI 검사 7개, 두 확장의 설치 후 UI 검사 각 4개, MissAV 설치 검사 7개, HLS·TLS 회귀 검사를 통과했습니다. 서명된 재생목록 검사는 자체 테스트 영상으로 조각 요청과 MP4 저장을 확인했습니다. 실제 사이트의 테스트 주소는 클라우드에서 재생목록 요청에 HTTP 403을 반환했습니다. [Windows 검증 방법](https://github.com/{REPO}/blob/{commit}/reports/WINDOWS_VERIFICATION_PLAN.ko.md)
+
+대용량 저장 속도 수치는 v1.20.6에서 측정했습니다. [측정 방법과 원본 수치](https://github.com/{REPO}/blob/{commit}/reports/RELEASE_1_20_6.ko.md)
 
 출시 ZIP과 소스, 선택적 백신 도우미, 검증 JSON 및 파일별 SHA-256을 함께 제공합니다. [소스 커밋](https://github.com/{REPO}/commit/{commit})
 ''', encoding='utf-8')

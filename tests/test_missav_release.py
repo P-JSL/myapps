@@ -49,7 +49,7 @@ class ReleaseTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'Original asset changed'): release.verify(path, 'a' * 40)
 
     def test_tag_and_unchanged_helper_remain_fixed(self):
-        self.assertEqual(release.TAG, 'v1.20.6')
+        self.assertEqual(release.TAG, 'v1.20.7')
         self.assertNotIn('my-video-app-extension-standard.zip', release.PINNED)
         self.assertEqual(release.PINNED['my-video-app-antivirus-helper.zip'], '88818c9cc0ea443be213ac0c2c20cbeebf3796444026824ac3f9306aef55c959')
         source = (ROOT / 'scripts/release-missav.py').read_text(encoding='utf-8')
@@ -59,9 +59,9 @@ class ReleaseTests(unittest.TestCase):
 
     def test_mocked_or_other_build_browser_evidence_cannot_pass_the_installed_gate(self):
         evidence = {'buildSha256': 'a' * 64, 'version': release.VERSION, 'extensionInstalled': True,
-                    'chromeAPIsMocked': False, 'checks': ['passed'] * 6, 'errors': []}
+                    'chromeAPIsMocked': False, 'checks': ['passed'] * 7, 'errors': []}
         release.verify_installed_evidence(evidence, 'a' * 64)
-        for changed in [{'chromeAPIsMocked': True}, {'extensionInstalled': False}, {'checks': ['passed'] * 5},
+        for changed in [{'chromeAPIsMocked': True}, {'extensionInstalled': False}, {'checks': ['passed'] * 6},
                         {'buildSha256': 'b' * 64}, {'errors': ['runtime failure']}]:
             with self.assertRaisesRegex(ValueError, 'installed-extension'):
                 release.verify_installed_evidence({**evidence, **changed}, 'a' * 64)
@@ -69,11 +69,11 @@ class ReleaseTests(unittest.TestCase):
     def test_swapped_or_mocked_variant_ui_evidence_is_rejected(self):
         evidence = {'platform': 'win32', 'variant': 'standard', 'buildSha256': 'a' * 64,
                     'chromeAPIsMocked': False, 'startsAndRetriesUseUI': True,
-                    'checks': ['passed'] * 3, 'errors': [],
+                    'checks': ['passed'] * 4, 'errors': [],
                     'downloads': [{'state': 'complete', 'bytes': 100}] * 3}
         release.verify_ui_evidence(evidence, 'a' * 64, 'standard')
         for changed in [{'variant': 'missav'}, {'chromeAPIsMocked': True}, {'startsAndRetriesUseUI': False},
-                        {'buildSha256': 'b' * 64}, {'errors': ['failure']}, {'downloads': []}]:
+                        {'buildSha256': 'b' * 64}, {'errors': ['failure']}, {'downloads': []}, {'checks': ['passed'] * 3}]:
             with self.assertRaisesRegex(ValueError, 'UI evidence'):
                 release.verify_ui_evidence({**evidence, **changed}, 'a' * 64, 'standard')
 
