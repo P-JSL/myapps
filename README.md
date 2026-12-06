@@ -122,6 +122,8 @@ python3 -B scripts/build-desktop.py
 
 데스크톱 실행 파일은 Windows x64용입니다. 릴리즈 검사는 Windows에서 앱을 실행하고 로컬 HLS와 MissAV 테스트 영상을 저장합니다. 생성된 ZIP의 파일 해시와 두 확장의 설치·저장 동작도 확인합니다. [Windows 검증 방법](reports/WINDOWS_VERIFICATION_PLAN.ko.md)
 
+[2026년 12월 6일 전체 점검 결과](reports/PROJECT_AUDIT_2026_12_06.ko.md)
+
 [1.19 변경과 검사 범위](reports/DESKTOP_1_19.ko.md) · [1.18 변경과 검사 범위](reports/DESKTOP_1_18.ko.md) · [저작권·제3자 고지](THIRD_PARTY_NOTICES.md) · [데스크톱 고지](desktop/THIRD_PARTY_NOTICES.md)
 
 ## 버전 및 기술 문서

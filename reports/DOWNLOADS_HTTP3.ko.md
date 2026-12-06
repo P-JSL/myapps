@@ -62,8 +62,7 @@ HTTP3_PYTHON=/workspace/.cache/my-video-app-http3/bin/python npm run test:http3
 npm run package
 ```
 
-추가 시험에는 OpenSSL, Python venv, `aioquic==1.3.0`이 필요하다. 브라우저와 HTTP/3
-보고서가 현재 설치 빌드의 해시와 일치해야 패키지를 만들 수 있다.
+추가 시험에는 OpenSSL, Python venv, `aioquic==1.3.0`이 필요하다. `npm run test:http3`는 사용한 빌드 해시를 검사 보고서에 기록한다. `npm run package`는 두 확장판의 설치 ZIP을 각각 생성한다.
 
 참고: [nextHopProtocol](https://developer.mozilla.org/en-US/docs/Web/API/PerformanceResourceTiming/nextHopProtocol),
 [Chrome downloads API](https://developer.chrome.com/docs/extensions/reference/api/downloads),
