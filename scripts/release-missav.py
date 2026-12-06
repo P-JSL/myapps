@@ -1,4 +1,4 @@
-"""Verify three freshly built products and publish the immutable 1.20.7 release."""
+"""Verify three freshly built products and publish the immutable 1.20.8 release."""
 import argparse
 import hashlib
 import importlib.util
@@ -13,7 +13,7 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parent.parent
 REPO = 'P-JSL/myapps'
-VERSION = '1.20.7'
+VERSION = '1.20.8'
 TAG = 'v' + VERSION
 RELEASE_REF = 'refs/heads/codex/release-' + VERSION
 PINNED = {'my-video-app-antivirus-helper.zip': '88818c9cc0ea443be213ac0c2c20cbeebf3796444026824ac3f9306aef55c959'}
@@ -187,7 +187,7 @@ def prepare(directory):
     names.append('RELEASE-CONTENTS.json')
     (directory / 'SHA256SUMS-RELEASE.txt').write_text(''.join(sha(directory / name) + '  ' + name + '\n' for name in names), encoding='utf-8')
     names.append('SHA256SUMS-RELEASE.txt')
-    (directory / 'release-notes.md').write_text(f'''**v{VERSION}**에서는 Chrome 확장이 재생 탭에 연결되지 않을 때 탭을 새로고침할 수 있습니다. MissAV판은 HLS 상위 재생목록에 서명 없는 주소가 있어도, 원본 재생 탭에서 확인한 같은 화질의 서명된 주소를 사용합니다.
+    (directory / 'release-notes.md').write_text(f'''**v{VERSION}**의 MissAV판은 거절된 HLS 재생목록 요청이 이미 성공한 주소를 덮어쓰던 문제를 수정했습니다. 원본 재생 탭에서 요청 결과를 확인해 성공한 주소를 우선 사용합니다.
 
 | 설치 파일 | 용도 |
 | --- | --- |
@@ -197,7 +197,7 @@ def prepare(directory):
 
 확장 ZIP을 풀고 `my-video-app-standard/` 또는 `my-video-app-missav/` 중 하나를 Chrome에 로드한 뒤 재생 탭을 새로고침하세요. Windows ZIP은 새 폴더에 전체 압축 해제한 뒤 `My Video App.exe`를 실행하세요.
 
-Windows 앱의 GUI 검사 7개, 두 확장의 설치 후 UI 검사 각 4개, MissAV 설치 검사 7개, HLS·TLS 회귀 검사를 통과했습니다. 서명된 재생목록 검사는 자체 테스트 영상으로 조각 요청과 MP4 저장을 확인했습니다. 실제 사이트의 테스트 주소는 클라우드에서 재생목록 요청에 HTTP 403을 반환했습니다. [Windows 검증 방법](https://github.com/{REPO}/blob/{commit}/reports/WINDOWS_VERIFICATION_PLAN.ko.md)
+Windows 앱의 GUI 검사 7개, 두 확장의 설치 후 UI 검사 각 4개, MissAV 설치 검사 7개, HLS·TLS 회귀 검사를 통과했습니다. 자체 테스트 영상에서 최근 요청이 HTTP 403을 받아도 성공한 재생목록 주소를 유지해 MP4로 저장하는 것을 확인했습니다. 클라우드에서 확인한 실사이트 재생 페이지는 Cloudflare 확인 화면을 반환했고, 해당 720p 재생목록 요청은 HTTP 403을 반환했습니다. [Windows 검증 방법](https://github.com/{REPO}/blob/{commit}/reports/WINDOWS_VERIFICATION_PLAN.ko.md)
 
 대용량 저장 속도 수치는 v1.20.6에서 측정했습니다. [측정 방법과 원본 수치](https://github.com/{REPO}/blob/{commit}/reports/RELEASE_1_20_6.ko.md)
 
