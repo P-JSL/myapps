@@ -4,9 +4,9 @@
 
 **YouTube 공개 단일 영상·Shorts는 Windows 앱**으로 다운로드하고, **Chrome 확장은 일반 웹페이지의 미디어 및 비암호화 HLS/DASH 다운로드**에 사용합니다. 두 프로그램의 지원 기능은 서로 다릅니다.
 
-- **최신 버전:** [v1.20.9 릴리스](https://github.com/P-JSL/myapps/releases/tag/v1.20.9) · [항상 최신 릴리스 보기](https://github.com/P-JSL/myapps/releases/latest)
+- **최신 버전:** [v1.20.10 릴리스](https://github.com/P-JSL/myapps/releases/tag/v1.20.10) · [항상 최신 릴리스 보기](https://github.com/P-JSL/myapps/releases/latest)
 - **Windows 앱:** Windows 10/11 x64, 압축 해제 후 바로 실행. Python, yt-dlp, FFmpeg 등 필요 구성요소 포함
-- **세 가지 설치 파일:** [MissAV 감지 추가판·일반판 확장·Windows 앱 통합 릴리즈](https://github.com/P-JSL/myapps/releases/tag/v1.20.9)
+- **세 가지 설치 파일:** [MissAV 감지 추가판·일반판 확장·Windows 앱 통합 릴리즈](https://github.com/P-JSL/myapps/releases/tag/v1.20.10)
 - **Chrome 확장:** 개발자 모드로 로드. 두 확장 ZIP 중 하나만 설치
 - **서비스 계정·구독·API 키:** 프로그램 사용에 필요하지 않음
 
@@ -25,16 +25,16 @@
 
 ## 다운로드
 
-**[세 가지 설치 파일을 한 릴리즈에서 받기](https://github.com/P-JSL/myapps/releases/tag/v1.20.9)** · [Downloads 폴더](Downloads/) · [정식 Windows 릴리즈](https://github.com/P-JSL/myapps/releases/latest)
+**[세 가지 설치 파일을 한 릴리즈에서 받기](https://github.com/P-JSL/myapps/releases/tag/v1.20.10)** · [Downloads 폴더](Downloads/) · [정식 Windows 릴리즈](https://github.com/P-JSL/myapps/releases/latest)
 
 | 파일 | 사용자에게 필요한 내용 |
 | --- | --- |
-| **[Windows 앱 ZIP 다운로드](https://github.com/P-JSL/myapps/releases/download/v1.20.9/my-video-app-desktop-windows-x64.zip)** | 일반 미디어·YouTube·MissAV 공용. **ZIP 전체를 새 폴더에 풀고 My Video App.exe 실행.** |
-| **[Chrome 확장 · MissAV 감지 추가판](https://github.com/P-JSL/myapps/releases/download/v1.20.9/my-video-app-extension-missav.zip)** | 재생에 성공한 HLS 목록을 우선 사용. 팝업에서 재생 탭 연결 복구 |
-| **[Chrome 확장 · 일반판](https://github.com/P-JSL/myapps/releases/download/v1.20.9/my-video-app-extension-standard.zip)** | 일반 미디어 감지·다운로드. 연결 오류가 발생하면 팝업에서 재생 탭 새로고침 |
-| [전체 소스 ZIP](https://github.com/P-JSL/myapps/releases/download/v1.20.9/my-video-app-source.zip) | 현재 커밋의 확장·앱·빌드 스크립트·의존성 잠금·검사 코드·사이트 점검 보고서 |
-| [Windows 백신 도우미 설치 EXE](https://github.com/P-JSL/myapps/releases/download/v1.20.9/my-video-app-antivirus-setup-windows-x64.exe) | Chrome 확장 ID를 등록해 로컬 백신 연결. Windows의 **설정 → 앱 → 설치된 앱**에서 제거 |
-| [백신 도우미 수동 설치 ZIP](https://github.com/P-JSL/myapps/releases/download/v1.20.9/my-video-app-antivirus-helper.zip) | Python으로 도우미를 설치하는 경우 |
+| **[Windows 앱 ZIP 다운로드](https://github.com/P-JSL/myapps/releases/download/v1.20.10/my-video-app-desktop-windows-x64.zip)** | 일반 미디어·YouTube·MissAV 공용. **ZIP 전체를 새 폴더에 풀고 My Video App.exe 실행.** |
+| **[Chrome 확장 · MissAV 감지 추가판](https://github.com/P-JSL/myapps/releases/download/v1.20.10/my-video-app-extension-missav.zip)** | 재생에 성공한 HLS 목록을 우선 사용. 팝업에서 재생 탭 연결 복구 |
+| **[Chrome 확장 · 일반판](https://github.com/P-JSL/myapps/releases/download/v1.20.10/my-video-app-extension-standard.zip)** | 일반 미디어 감지·다운로드. 연결 오류가 발생하면 팝업에서 재생 탭 새로고침 |
+| [전체 소스 ZIP](https://github.com/P-JSL/myapps/releases/download/v1.20.10/my-video-app-source.zip) | 현재 커밋의 확장·앱·빌드 스크립트·의존성 잠금·검사 코드·사이트 점검 보고서 |
+| [Windows 백신 도우미 설치 EXE](https://github.com/P-JSL/myapps/releases/download/v1.20.10/my-video-app-antivirus-setup-windows-x64.exe) | Chrome 확장 ID를 등록해 로컬 백신 연결. Windows의 **설정 → 앱 → 설치된 앱**에서 제거 |
+| [백신 도우미 수동 설치 ZIP](https://github.com/P-JSL/myapps/releases/download/v1.20.10/my-video-app-antivirus-helper.zip) | Python으로 도우미를 설치하는 경우 |
 
 **Windows 앱 ZIP은 GitHub 일반 Git 파일 제한(100MiB)을 넘으므로 Release에 보관합니다.** 저장소의 [Downloads 폴더](Downloads/)에는 실제 ZIP을 내려받는 링크를 제공합니다. [배포 워크플로](.github/workflows/release-missav.yml)가 버전·코드·고정 의존성으로 앱을 빌드하고 확장 ZIP과 함께 게시합니다. 비공개 저장소의 Release는 권한 있는 계정으로 로그인해야 접근할 수 있습니다.
 
@@ -101,7 +101,7 @@ v1.20.6에서 대용량 HLS 저장을 위한 Chrome 내부 데이터 전송과 �
 | 오디오 단계에서 실패함 | 실행 로그에서 HTTP 상태와 오류 단계 확인 후 해당 작업 재시도 |
 | 여러 개 다운로드가 느림 | **설정 → 동시 다운로드**에서 전체 및 같은 사이트 제한을 줄여 비교 |
 | Chrome 확장이 로드되지 않음 | 확장 ZIP 압축 해제, `manifest.json` 위치, `chrome://extensions` 개발자 모드 확인 |
-| 로컬 백신 도우미 연결 실패 | [백신 도우미 사용 안내](native/README.ko.md)에서 확장 ID 및 설치 절차 확인 |
+| 로컬 백신 도우미 연결 실패 | [백신 도우미 사용 안내](reports/SECURITY_DOWNLOADS.ko.md)에서 확장 ID와 설치 방법 확인 |
 
 **보안 검사 신호가 없더라도 악성코드가 전혀 없다고 보장하지 않습니다.** 업데이트 후 문제가 발생하면 이전 설치 파일을 덮어쓰지 말고 새 폴더에서 실행해 보세요.
 

@@ -1,4 +1,4 @@
-"""Verify three freshly built products and publish the immutable 1.20.9 release."""
+"""Verify three freshly built products and publish the immutable 1.20.10 release."""
 import argparse
 import hashlib
 import importlib.util
@@ -13,7 +13,7 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parent.parent
 REPO = 'P-JSL/myapps'
-VERSION = '1.20.9'
+VERSION = '1.20.10'
 TAG = 'v' + VERSION
 RELEASE_REF = 'refs/heads/codex/release-' + VERSION
 PRODUCTS = ['my-video-app-extension-standard.zip', 'my-video-app-extension-missav.zip', 'my-video-app-desktop-windows-x64.zip']
@@ -193,7 +193,9 @@ def prepare(directory):
     names.append('RELEASE-CONTENTS.json')
     (directory / 'SHA256SUMS-RELEASE.txt').write_text(''.join(sha(directory / name) + '  ' + name + '\n' for name in names), encoding='utf-8')
     names.append('SHA256SUMS-RELEASE.txt')
-    (directory / 'release-notes.md').write_text(f'''**v{VERSION}**은 받은 파일을 옮긴 뒤 원래 저장 위치가 사라졌을 때도 Chrome 확장에서 검토 기록을 마칠 수 있습니다. 기록에는 저장 위치를 확인할 수 없다는 안내가 표시됩니다. Windows 백신 도우미에서 같은 파일을 변경된 파일로 잘못 판단하던 문제도 수정했습니다.
+    (directory / 'release-notes.md').write_text(f'''**v{VERSION}**은 Windows 백신 도우미를 검증할 때 데스크톱 ZIP에 포함된 Python을 올바른 경로에서 실행합니다. 수동 도우미를 설치한 뒤 EXE 도우미로 전환하고 수동판을 제거해도 Chrome 연결이 유지됩니다. 검증 과정에서 생성한 Python 캐시는 설치 EXE에 포함되지 않습니다.
+
+로컬 패키징은 일반판과 MissAV판의 ZIP을 각각 생성합니다. 소스 ZIP은 Git이 추적하는 프로젝트 파일을 기준으로 구성합니다.
 
 | 설치 파일 | 용도 |
 | --- | --- |
@@ -206,7 +208,7 @@ def prepare(directory):
 
 백신 도우미 EXE를 실행해 Chrome 확장 ID를 등록한 뒤 앱 설정에서 **백신 연결**을 누르세요. 제거는 Windows의 **설정 → 앱 → 설치된 앱 → My Video App 백신 도우미**에서 할 수 있습니다.
 
-Windows 앱 GUI 검사 7개, 두 확장 설치 후 UI 검사 각 5개, MissAV 설치 검사 7개, 백신 도우미 설치·연결·검사·제거 검사를 통과했습니다. [Windows 검증 방법](https://github.com/{REPO}/blob/{commit}/reports/WINDOWS_VERIFICATION_PLAN.ko.md)
+Windows 데스크톱 회귀 검사, 앱 GUI 검사 7개, 두 확장 설치 후 UI 검사 각 5개, MissAV 설치 검사 7개, 백신 도우미 전환·연결·검사·제거 검사를 통과했습니다. [Windows 검증 방법](https://github.com/{REPO}/blob/{commit}/reports/WINDOWS_VERIFICATION_PLAN.ko.md)
 
 대용량 저장 속도 수치는 v1.20.6에서 측정했습니다. [측정 방법과 원본 수치](https://github.com/{REPO}/blob/{commit}/reports/RELEASE_1_20_6.ko.md)
 
