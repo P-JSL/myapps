@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['package.json', '.github/workflows/release-missav.yml']
+    paths: ['package.json', '.github/workflows/release-missav.yml', 'tests/missav-build.test.ts']
 
 permissions:
   contents: read
