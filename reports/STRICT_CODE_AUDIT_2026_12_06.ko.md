@@ -66,3 +66,10 @@ A01의 기존 비변경 heartbeat당 history 조회 2회 및 저장 1회는 수�
 
 - [CI 47666896512](https://github.com/P-JSL/myapps/actions/runs/47666896512): Windows/Linux 회귀 및 마이크로벤치마크 성공. 비교 job 실패. [원본 artifact](https://github.com/P-JSL/myapps/actions/runs/47666896512/artifacts/15995486239)의 browser.log를 직접 확인했다. 기준판 download-folder-audit.mjs:242에서 `Cannot read properties of undefined (reading 'url')` 발생. 클릭 직후 비동기 tabs.create 기록을 읽는 테스트 경쟁 조건으로 판단한다. 동일 파일이 기준판과 후보에 존재함을 확인했다.
 - 기존 다른 검사와 동일하게 탭 기록 증가를 기다린 후 기존 URL assertion을 그대로 수행하도록 수정했다. 비교 시 기준판의 임시 checkout에도 동일 테스트 파일을 적용하며 공개 태그/제품 소스는 변경하지 않는다. 실패 로그 마지막 80행을 CI에 출력하고 실패 코드를 유지한다. 수정 효과는 재검증 대기 중이다. 성능 수치 및 2GiB 검증은 아직 미확정이다.
+
+
+### 7차 검증 (2026-12-07)
+
+- CI [47675133823](https://github.com/P-JSL/myapps/actions/runs/47675133823): Windows/Ubuntu 회귀 및 마이크로벤치마크 성공, 브라우저 비교 실패.
+- 기준판 `tests/popup-audit.mjs:82`에서 실제 버튼 9개 모두 크기/위치 조건을 만족했으나 기대 배열은 8개였다. 기준판과 후보판 HTML 모두 `activity` 버튼을 포함한다. 9개 ID의 정확한 집합 및 각 버튼의 기존 크기/위치 검증을 요구하도록 테스트 수정. 동일 테스트를 두 checkout에 적용하며 공개 기준판 소스/태그는 변경하지 않는다.
+- 재검증 전 성능 개선율 및 2GiB 처리, CPU/RSS/I/O 비교, Windows 실제 GUI, Chrome 최소 버전, 전체 소스 감사는 미완료. 신규 릴리스 금지 유지.

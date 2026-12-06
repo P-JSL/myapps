@@ -79,10 +79,12 @@ export async function verifyPopupAudit(browser, origin, buildPaths) {
           getComputedStyle(document.documentElement).backgroundColor]), [720, 600, 'rgb(16, 20, 25)']);
         assert.equal(await p.locator('.brand-name').innerText(), 'My Video App');
         assert.equal(await p.locator('.tab-indicator').innerText(), '현재 탭');
+        assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('footer button, #rescan, #report')].map(button => button.id).sort()),
+          ['activity', 'clear-history', 'folder', 'help', 'history', 'report', 'rescan', 'settings', 'upscale']);
         assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('footer button, #rescan, #report')].map(button => {
           const r = button.getBoundingClientRect();
           return r.width >= 40 && r.height >= 30 && r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight;
-        })), Array(8).fill(true));
+        })), Array(9).fill(true));
         assert(await p.evaluate(() => document.documentElement.scrollHeight <= innerHeight));
         await p.locator('#settings').focus(); await p.keyboard.press('Tab');
         assert.equal(await p.evaluate(() => document.activeElement?.id), 'history');

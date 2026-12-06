@@ -123,6 +123,7 @@ jobs:
           cmp baseline/tests/large-download-audit.mjs candidate/tests/large-download-audit.mjs
           # Apply the same test-only synchronization fix to the immutable baseline checkout.
           cp candidate/tests/download-folder-audit.mjs baseline/tests/download-folder-audit.mjs
+          cp candidate/tests/popup-audit.mjs baseline/tests/popup-audit.mjs
           for side in baseline candidate; do
             (cd "$side" && npm ci --no-audit --no-fund && npm run build)
           done
