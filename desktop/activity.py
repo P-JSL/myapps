@@ -261,21 +261,26 @@ class ActivityLog:
             if not limit:
                 return []
             with self._lock:
-                rows, seen = [], set()
+                rows, overlap = [], {}
 
-                def collect(row):
+                def collect(row, *, memory=False):
                     row = self._read_row(row)
                     if row is None or (errors_only and row["level"] not in ("WARNING", "ERROR", "CRITICAL")):
                         return
                     identity = json.dumps(row, sort_keys=True)
-                    if identity not in seen:
-                        seen.add(identity)
-                        rows.append(row)
+                    # Deduplicate only the overlap between memory and disk,
+                    # not distinct emissions with identical timestamps and fields.
+                    if memory:
+                        overlap[identity] = overlap.get(identity, 0) + 1
+                    elif overlap.get(identity, 0):
+                        overlap[identity] -= 1
+                        return
+                    rows.append(row)
 
                 # Current-session memory entries are the newest candidates. Only
                 # parse older on-disk lines until the requested view is filled.
                 for row in reversed(self._memory):
-                    collect(row)
+                    collect(row, memory=True)
                     if len(rows) >= limit:
                         break
                 if len(rows) < limit:

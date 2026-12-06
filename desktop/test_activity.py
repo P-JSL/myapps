@@ -287,6 +287,25 @@ class ActivityLogTests(_OfflineCase):
         log._memory.clear()
         self.assertEqual([row["detail"]["downloaded"] for row in log.recent(limit=3)], [3, 4, 5])
 
+    def test_identical_emissions_preserve_multiplicity_without_double_read(self):
+        log = self.make_log()
+        original = log._row
+
+        def same_time(*args):
+            row = original(*args)
+            row["timestamp"] = "2026-12-06T12:00:00.000000Z"
+            return row
+
+        with mock.patch.object(log, "_row", side_effect=same_time):
+            for _ in range(3):
+                log.emit("download.progress", level="ERROR", downloaded=1)
+        self.assertEqual(len(log.recent()), 3)
+        self.assertEqual(len(log.recent(errors_only=True)), 3)
+        log._memory.popleft()
+        self.assertEqual(len(log.recent()), 3)
+        log._memory.clear()
+        self.assertEqual(len(log.recent()), 3)
+
     def test_recent_limit_and_warning_error_filter(self):
         log = self.make_log()
         for index, level in enumerate(("INFO", "WARNING", "DEBUG", "ERROR", "INFO", "CRITICAL", "INFO")):

@@ -44,3 +44,8 @@ A01의 기존 비변경 heartbeat당 history 조회 2회 및 저장 1회는 수�
 ## 이번 검증 상태
 
 첫 단계 수정 커밋 cf7fc4382e3f638e8e65b0ee86574027ee019899. 별도 읽기 전용 CI에서 Windows/Linux 코드/테스트를 수행한다. 실제 설치 ZIP 성능 비교와 전체 수동 소스 검토는 아직 미완료이며, 게시된 v1.20.13은 변경하지 않는다.
+
+## 후속 검증 — 2026-12-06
+
+- CI [47645278947](https://github.com/P-JSL/myapps/actions/runs/47645278947), 후보 7ba698c8bb8257e92d6dec38fa2fe25d4cd8935e: Ubuntu 전체 회귀 및 마이크로벤치마크 성공. Windows Desktop regression 실패 1건: test_options_keep_v18_retries_and_cancellable_keyword_callback, 기대 [1,1,1], 실제 [1,1]. Windows의 동일 시각·동일 내용 로그를 set으로 제거하는 구현이 원인으로 판단된다. 메모리와 디스크 간 중복만 개수 기반으로 제거하도록 수정하고 동일 시각/내용 3회, 부분 메모리 및 디스크 단독 회귀를 추가했다. 재검증 대기.
+- 마이크로벤치마크 성공은 기준판 대비 다운로드 성능 향상 증거가 아니다. 2GiB 이상 실제 비교, CPU/RSS/I/O, 실제 Windows GUI 및 Chrome 120 검증과 전체 소스 감사 완료 여부는 미확정이다. 릴리스 보류.
