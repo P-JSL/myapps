@@ -298,7 +298,8 @@ async function securityAction(type: string, extra: Record<string, unknown> = {})
 }
 function historyRow(item: HistoryItem) {
   const row = document.createElement('li'); row.dataset.rowId = item.id; const title = document.createElement('h3'); title.textContent = item.filename;
-  const info = document.createElement('p'); info.textContent = `${HISTORY_STATE_LABELS[item.state]} · ${new Date(item.createdAt).toLocaleString('ko-KR')}`;
+  const unavailable = item.state === 'complete' && item.security?.fileUnavailable === true;
+  const info = document.createElement('p'); info.textContent = `${unavailable ? '검토 완료' : HISTORY_STATE_LABELS[item.state]} · ${new Date(item.createdAt).toLocaleString('ko-KR')}`;
   if (item.state === 'preparing' && item.preparation) {
     const label = PREPARATION_STAGE_LABELS[item.preparation.stage];
     if (label) info.textContent += ` · ${label}`;
@@ -316,7 +317,8 @@ function historyRow(item: HistoryItem) {
   const security = document.createElement('p'); security.className = 'security-summary';
   security.textContent = item.security ? SECURITY_STATUS_LABELS[item.security.status] : '검사 기록 없음';
   if (item.security?.engine) security.textContent += ` · ${item.security.engine}`;
-  if (item.security?.decision === 'keep') security.textContent += ' · 위험 안내 확인 후 사용자가 유지함';
+  if (item.security?.decision === 'keep') security.textContent += unavailable
+    ? ' · Chrome에서 원래 저장 위치를 확인할 수 없음' : ' · 위험 안내 확인 후 사용자가 유지함';
   if (item.security?.decision === 'delete') security.textContent += ' · 사용자가 파일 삭제를 선택함';
   row.append(security);
   const internal = internalScanPresentation(item.internalScan);
@@ -328,7 +330,7 @@ function historyRow(item: HistoryItem) {
   if (item.error) { const message = document.createElement('p'); message.textContent = item.error; row.append(message); }
   const controls = document.createElement('div'); controls.className = 'actions';
   if (item.state === 'review' && item.security) controls.append(button('검사 결과 확인', async () => { openReview(item); }, true, 'security-review'));
-  if (item.state === 'complete') controls.append(button('저장 폴더', () => request('show-file', { id: item.id }), true, 'show-file'));
+  if (item.state === 'complete' && !unavailable) controls.append(button('저장 폴더', () => request('show-file', { id: item.id }), true, 'show-file'));
   if (item.kind === 'youtube') {
     const message = document.createElement('p'); message.textContent = '이전 YouTube 기록입니다. YouTube는 별도 데스크톱 앱에서 다운로드하세요.'; row.append(message);
   }

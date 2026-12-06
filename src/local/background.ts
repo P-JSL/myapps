@@ -290,11 +290,16 @@ async function securityDecision(id: string, token: string, action: 'keep' | 'del
     if (!current) {
       if (action !== 'keep' || item.security?.status === 'chrome-warning') throw new Error('Chrome 다운로드 기록이 없어 자동 삭제·재검사를 할 수 없습니다. 저장한 파일을 직접 확인하세요.');
       const next = await change(id, row => row.state === 'review' && row.security?.token === token
-        ? { ...row, state: 'complete', security: { ...row.security, token: crypto.randomUUID(), decision: 'keep' } } : undefined);
+        ? { ...row, state: 'complete', security: { ...row.security, token: crypto.randomUUID(), decision: 'keep', fileUnavailable: true } } : undefined);
       if (!next) throw new Error('검사 상태가 변경되었습니다.');
       await dispose(id); await chrome.notifications.clear(`my-video-app-security:${id}`).catch(() => {}); return;
     }
-    if (action !== 'delete' && (current.state !== 'complete' || chromeWarning(current.danger) || current.exists === false)) throw new Error('Chrome의 경고를 먼저 확인하고 파일 상태를 확인하세요.');
+    if (action !== 'delete') {
+      if (chromeWarning(current.danger)) throw new Error('Chrome의 다운로드 경고 또는 검사 상태를 먼저 확인하세요.');
+      if (current.state !== 'complete') throw new Error(current.state === 'interrupted'
+        ? 'Chrome에서 다운로드가 중단되었습니다. 다운로드 기록에서 확인하세요.' : '다운로드가 완료된 뒤 검토를 마쳐 주세요.');
+      if (action === 'rescan' && current.exists === false) throw new Error('원래 저장 위치에 파일이 없어 다시 검사할 수 없습니다.');
+    }
     const claimed = await change(id, row => row.state === 'review' && row.security?.token === token
       ? { ...row, security: { ...row.security, token: crypto.randomUUID() } } : undefined);
     if (!claimed) throw new Error('검사 상태가 변경되었습니다.');
@@ -310,7 +315,9 @@ async function securityDecision(id: string, token: string, action: 'keep' | 'del
         throw new Error('파일을 삭제하지 못했습니다. 확인 대기 상태를 유지합니다.');
       }
     } else if (action === 'keep') {
-      await change(id, row => ({ ...row, state: 'complete', security: { ...claimed.security!, decision: 'keep' } }));
+      await change(id, row => ({ ...row, state: 'complete', security: {
+        ...claimed.security!, decision: 'keep', ...(current.exists === false ? { fileUnavailable: true as const } : {}),
+      } }));
       // Explicitly retained risky/unverified files never enter the automatic processing queue.
       await dispose(id);
     } else {

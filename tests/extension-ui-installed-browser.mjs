@@ -2,7 +2,7 @@
 // Chrome APIs, background/offscreen workers and downloads are never replaced.
 import { chromium } from 'playwright-core';
 import { createServer } from 'node:http';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
@@ -74,15 +74,18 @@ try {
   extensionId = id;
   const base = `chrome-extension://${extensionId}/`;
   ui = await context.newPage();
-  await ui.addLocatorHandler(ui.locator('#security-dialog[open]'), async () => {
+  const reviewDialog = ui.locator('#security-dialog[open]');
+  const deferReview = async () => {
     await ui.locator('#security-later').click();
-  });
+  };
+  await ui.addLocatorHandler(reviewDialog, deferReview);
   await ui.goto(base + build.assetMap['local/index.html']);
   await ui.locator('#download-folder-acknowledge').check();
   await ui.locator('#download-folder-confirm').click();
   await until(async () => (await ui.locator('#download-folder-status').textContent()).includes('최초 설정 확인을'), 'Folder confirmation UI did not save');
   // Read the genuine background state only for assertions; starts/retries use UI.
   const state = () => ui.evaluate(() => chrome.runtime.sendMessage({ scope: 'my-video-app/local', type: 'list' }));
+  const downloadItem = id => ui.evaluate(async id => (await chrome.downloads.search({ id }))[0], id);
   async function finished(url, expectedError = false, identity) {
     const row = await until(async () => (await state()).history?.find(item => item.url === url
       && (!identity || item.id === identity) && ['error', 'review', 'complete'].includes(item.state)), 'UI download did not finish');
@@ -90,7 +93,7 @@ try {
     assert.notEqual(row.state, 'error', row.error);
     assert(Number.isInteger(row.downloadId));
     const download = await until(async () => {
-      const item = await ui.evaluate(async id => (await chrome.downloads.search({ id }))[0], row.downloadId);
+      const item = await downloadItem(row.downloadId);
       return item?.state === 'complete' && item.exists ? item : undefined;
     }, 'Chrome did not save the file');
     const probe = JSON.parse(command('ffprobe', ['-v', 'error', '-show_streams', '-of', 'json', download.filename]));
@@ -133,9 +136,33 @@ try {
   checks.push('force scan offers a reload on an existing tab and detects media after the user reloads it');
 
   await popup.locator('#media [data-action="download"]').first().click();
-  await finished(origin + '/detected.mp4');
+  const detected = await finished(origin + '/detected.mp4');
   await popup.screenshot({ path: path.join(output, 'popup.png'), fullPage: true });
   checks.push('actual popup download button saves detected MP4 with identical video frames and audio');
+
+  // An ordinary move after the download must not be presented as a Chrome danger verdict.
+  assert.equal(detected.state, 'review');
+  assert.equal(detected.security?.status, 'unavailable');
+  const downloadedFile = (await downloadItem(detected.downloadId)).filename;
+  const movedFile = path.join(profile, 'moved-clip.mp4');
+  assert.equal(path.relative(path.join(output, 'downloads'), path.dirname(downloadedFile)), '');
+  await rename(downloadedFile, movedFile);
+  await until(async () => (await downloadItem(detected.downloadId))?.exists === false, 'Chrome did not detect the moved file');
+  await ui.locator('#history-tab').click();
+  await ui.removeLocatorHandler(reviewDialog);
+  const reviewRow = ui.locator(`#history li[data-row-id="${detected.id}"]`);
+  if (!await reviewDialog.isVisible()) await reviewRow.locator('[data-action="security-review"]').click();
+  await reviewDialog.locator('#security-acknowledge').check();
+  await reviewDialog.locator('#security-keep').click();
+  await until(async () => (await state()).history.find(item => item.id === detected.id)?.security?.fileUnavailable === true,
+    'The Keep button did not finish review for the moved file');
+  await reviewDialog.waitFor({ state: 'hidden' });
+  await until(async () => /검토 완료.*원래 저장 위치를 확인할 수 없음/s.test(await reviewRow.textContent()),
+    'The history card did not show that the old location is unavailable');
+  assert.equal(await reviewRow.locator('[data-action="show-file"]').count(), 0);
+  assert.deepEqual(await readFile(movedFile), mp4);
+  checks.push('keeping a moved file finishes review without claiming the old location is available');
+  await ui.addLocatorHandler(reviewDialog, deferReview);
 
   await reloadUI();
   await enter(origin + '/direct/list.m3u8');

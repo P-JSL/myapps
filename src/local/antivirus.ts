@@ -13,7 +13,7 @@ export interface AntivirusReadiness {
 }
 export interface FileSecurity extends Omit<ScanResult, 'status'> {
   status: ScanStatus | 'scanning' | 'chrome-warning'; token: string;
-  danger?: string; decision?: 'keep' | 'delete';
+  danger?: string; decision?: 'keep' | 'delete'; fileUnavailable?: true;
   /** Preserve an observed AV threat beneath Chrome's higher-priority warning. */
   infectionObserved?: true;
 }

@@ -1,4 +1,4 @@
-"""Verify three freshly built products and publish the immutable 1.20.8 release."""
+"""Verify three freshly built products and publish the immutable 1.20.9 release."""
 import argparse
 import hashlib
 import importlib.util
@@ -13,11 +13,12 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parent.parent
 REPO = 'P-JSL/myapps'
-VERSION = '1.20.8'
+VERSION = '1.20.9'
 TAG = 'v' + VERSION
 RELEASE_REF = 'refs/heads/codex/release-' + VERSION
 PINNED = {'my-video-app-antivirus-helper.zip': '88818c9cc0ea443be213ac0c2c20cbeebf3796444026824ac3f9306aef55c959'}
 PRODUCTS = ['my-video-app-extension-standard.zip', 'my-video-app-extension-missav.zip', 'my-video-app-desktop-windows-x64.zip']
+ANTIVIRUS_SETUP = 'my-video-app-antivirus-setup-windows-x64.exe'
 SPEED_REPORT = 'reports/LARGE_VIDEO_SPEED_COMPARISON.json'
 SPEED_SOURCES = (
     'scripts/build-local.mjs', 'scripts/project.mjs', 'scripts/lib/browser-sha256.mjs', 'scripts/lib/protect-build.mjs',
@@ -68,7 +69,7 @@ def verify_installed_evidence(installed, identity):
 def verify_ui_evidence(evidence, identity, variant):
     require(evidence.get('platform') == 'win32' and evidence.get('variant') == variant
             and evidence.get('buildSha256') == identity and evidence.get('chromeAPIsMocked') is False
-            and evidence.get('startsAndRetriesUseUI') is True and len(evidence.get('checks', [])) == 4
+            and evidence.get('startsAndRetriesUseUI') is True and len(evidence.get('checks', [])) == 5
             and evidence.get('errors') == [] and len(evidence.get('downloads', [])) == 3
             and all(row.get('state') == 'complete' and row.get('bytes', 0) > 0 for row in evidence['downloads']),
             'Real installed-extension UI evidence mismatch: ' + variant)
@@ -110,6 +111,12 @@ def verify(directory, commit):
     helper_files = {'README.ko.md', 'antivirus_host.py', 'windows_antivirus.py', 'internal_scan.py', 'install.py'}
     require(zip_inventory(directory / 'my-video-app-antivirus-helper.zip', 'my-video-app-antivirus-helper/')
             == {name: sha(ROOT / 'native' / name) for name in helper_files}, 'Pinned antivirus helper differs from current source')
+    setup = read_json(directory / 'ANTIVIRUS-SETUP-VALIDATION.json')
+    with (directory / ANTIVIRUS_SETUP).open('rb') as executable:
+        require(executable.read(2) == b'MZ', 'Antivirus installer is not a Windows executable')
+    require(setup.get('platform') == 'win32' and setup.get('version') == VERSION and setup.get('commit') == commit
+            and setup.get('chromeAPIsMocked') is False and len(setup.get('checks', [])) == 4
+            and setup.get('sha256') == sha(directory / ANTIVIRUS_SETUP), 'Windows antivirus installer validation mismatch')
     windows = read_json(directory / 'WINDOWS-VALIDATION.json')
     require(windows.get('commit') == commit and windows.get('version') == VERSION
             and windows.get('platform') == 'windows-x64' and windows.get('scope') == 'release-three-variants', 'Windows validation provenance mismatch')
@@ -175,7 +182,8 @@ def prepare(directory):
     helper = importlib.util.module_from_spec(spec); spec.loader.exec_module(helper)
     helper.source_zip(directory / 'my-video-app-source.zip', commit)
     (directory / 'DOWNLOAD-SPEED-COMPARISON.json').write_bytes((ROOT / SPEED_REPORT).read_bytes())
-    names = PRODUCTS + list(PINNED) + ['DOWNLOAD-SPEED-COMPARISON.json', 'my-video-app-source.zip', 'WINDOWS-VALIDATION.json', 'WINDOWS-GUI-VALIDATION.json',
+    names = PRODUCTS + list(PINNED) + [ANTIVIRUS_SETUP, 'ANTIVIRUS-SETUP-VALIDATION.json',
+        'DOWNLOAD-SPEED-COMPARISON.json', 'my-video-app-source.zip', 'WINDOWS-VALIDATION.json', 'WINDOWS-GUI-VALIDATION.json',
         'STANDARD-BUILD.json', 'MISSAV-BUILD.json', 'STANDARD-UI-VALIDATION.json', 'MISSAV-UI-VALIDATION.json',
         'INSTALLED-EXTENSION-VALIDATION.json']
     contents = {'tag': TAG, 'version': VERSION, 'sourceCommit': commit, 'standardExtensionRebuilt': True,
@@ -187,17 +195,20 @@ def prepare(directory):
     names.append('RELEASE-CONTENTS.json')
     (directory / 'SHA256SUMS-RELEASE.txt').write_text(''.join(sha(directory / name) + '  ' + name + '\n' for name in names), encoding='utf-8')
     names.append('SHA256SUMS-RELEASE.txt')
-    (directory / 'release-notes.md').write_text(f'''**v{VERSION}**의 MissAV판은 거절된 HLS 재생목록 요청이 이미 성공한 주소를 덮어쓰던 문제를 수정했습니다. 원본 재생 탭에서 요청 결과를 확인해 성공한 주소를 우선 사용합니다.
+    (directory / 'release-notes.md').write_text(f'''**v{VERSION}**은 받은 파일을 옮긴 뒤 원래 저장 위치가 사라졌을 때도 Chrome 확장에서 검토 기록을 마칠 수 있습니다. 기록에는 저장 위치를 확인할 수 없다는 안내가 표시됩니다. Chrome이 경고하거나 검사 중인 파일은 Chrome 다운로드 화면에서 확인하세요.
 
 | 설치 파일 | 용도 |
 | --- | --- |
 | **my-video-app-extension-standard.zip** | 일반판 Chrome 확장 |
 | **my-video-app-extension-missav.zip** | MissAV 감지와 HLS 다운로드를 지원하는 Chrome 확장 |
 | **my-video-app-desktop-windows-x64.zip** | 일반 직접 미디어·YouTube와 MissAV를 한 앱에서 지원하는 Windows x64 포터블 앱 |
+| **{ANTIVIRUS_SETUP}** | Chrome 확장용 Windows 백신 도우미 설치 프로그램 |
 
 확장 ZIP을 풀고 `my-video-app-standard/` 또는 `my-video-app-missav/` 중 하나를 Chrome에 로드한 뒤 재생 탭을 새로고침하세요. Windows ZIP은 새 폴더에 전체 압축 해제한 뒤 `My Video App.exe`를 실행하세요.
 
-Windows 앱의 GUI 검사 7개, 두 확장의 설치 후 UI 검사 각 4개, MissAV 설치 검사 7개, HLS·TLS 회귀 검사를 통과했습니다. 자체 테스트 영상에서 최근 요청이 HTTP 403을 받아도 성공한 재생목록 주소를 유지해 MP4로 저장하는 것을 확인했습니다. 클라우드에서 확인한 실사이트 재생 페이지는 Cloudflare 확인 화면을 반환했고, 해당 720p 재생목록 요청은 HTTP 403을 반환했습니다. [Windows 검증 방법](https://github.com/{REPO}/blob/{commit}/reports/WINDOWS_VERIFICATION_PLAN.ko.md)
+백신 도우미 EXE를 실행해 Chrome 확장 ID를 등록한 뒤 앱 설정에서 **백신 연결**을 누르세요. 제거는 Windows의 **설정 → 앱 → 설치된 앱 → My Video App 백신 도우미**에서 할 수 있습니다.
+
+Windows 앱 GUI 검사 7개, 두 확장 설치 후 UI 검사 각 5개, MissAV 설치 검사 7개, 백신 도우미 설치·연결·검사·제거 검사를 통과했습니다. [Windows 검증 방법](https://github.com/{REPO}/blob/{commit}/reports/WINDOWS_VERIFICATION_PLAN.ko.md)
 
 대용량 저장 속도 수치는 v1.20.6에서 측정했습니다. [측정 방법과 원본 수치](https://github.com/{REPO}/blob/{commit}/reports/RELEASE_1_20_6.ko.md)
 

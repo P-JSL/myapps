@@ -744,6 +744,22 @@ test('local antivirus and background safety decisions', async t => {
       assert.ok(!state.notices.some(id => id.startsWith('vdh-upscale:'))); assert.equal(state.requests.length, 0);
       await assert.rejects(command('security-keep', { id: item.id, token, confirmed: true }));
     });
+    await t.test('review can finish for a moved file with an unavailable local antivirus', async () => {
+      state.data[OFFER_KEY] = true;
+      const item = await seed('review');
+      item.security = { status: 'unavailable', token: item.security!.token };
+      state.downloads.get(item.downloadId!)!.exists = false;
+      const args = { id: item.id, token: item.security.token, confirmed: true };
+      await assert.rejects(command('security-rescan', args), /원래 저장 위치/);
+      await command('security-keep', args);
+      assert.equal(rows()[0]!.state, 'complete');
+      assert.equal(rows()[0]!.security?.status, 'unavailable');
+      assert.equal(rows()[0]!.security?.decision, 'keep');
+      assert.equal(rows()[0]!.security?.fileUnavailable, true);
+      assert.equal(state.requests.length, 0);
+      assert.equal(state.data[JOBS_KEY], undefined);
+      await assert.rejects(command('show-file', { id: item.id }), /파일 상태/);
+    });
     await t.test('failed deletion retains review with a fresh token; successful deletion removes the actual browser file', async () => {
       const item = await seed('review'); const token = item.security!.token;
       state.removeFails = true;
