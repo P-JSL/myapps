@@ -108,7 +108,7 @@ class MediaBoundary:
 
 class OfflineDownloader:
     def __init__(self, engine, options):
-        self.engine, self.options = engine, options
+        self.engine, self.params = engine, options
 
     def __enter__(self):
         return self
@@ -120,9 +120,9 @@ class OfflineDownloader:
         with self.engine.boundary.download(info["id"], self.engine.local.cancel):
             Path(filename).write_bytes(MEDIA)
             for index in range(self.engine.boundary.storm):
-                for hook in self.options["progress_hooks"]:
+                for hook in self.params["progress_hooks"]:
                     hook({"status": "downloading", "downloaded_bytes": index, "total_bytes": self.engine.boundary.storm})
-            for hook in self.options["progress_hooks"]:
+            for hook in self.params["progress_hooks"]:
                 hook({"status": "finished", "downloaded_bytes": len(MEDIA), "total_bytes": len(MEDIA)})
         return True, True
 

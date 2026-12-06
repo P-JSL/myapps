@@ -171,7 +171,7 @@ class DesktopGuiTests(unittest.TestCase):
         self.assertIsNotNone(record)
         self.assertEqual(record["job_id"], job_id)
         self.assertEqual(record["stage"], "error")
-        self.assertEqual(record["message"], FIXTURE_FAILURE)
+        self.assertEqual(record["message"], f"미디어 준비 실패: {FIXTURE_FAILURE}")
         self.assertEqual(Path(record["folder"]), self.destination.resolve())
         self.assertEqual(self.window.items[job_id].stage, "error")
         self.assertIn(FIXTURE_FAILURE, self.window.cards[job_id].message_label.text())
@@ -199,6 +199,7 @@ class DesktopGuiTests(unittest.TestCase):
 
     def test_queue_cancellation_retry_advance_and_finished_card_cleanup(self):
         self._select_destination()
+        self.window.concurrent_combo.setCurrentIndex(self.window.concurrent_combo.findData(1))
         self.dependency_handler = self._wait_for_cancellation
         first = self._add_video(VIDEO_A)
         process_until(self.application, lambda: self.engine.store.get(first) is not None)
