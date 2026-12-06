@@ -1,8 +1,8 @@
 {
   "engine": "independent-local",
   "productName": "My Video App",
-  "version": "1.20.8",
-  "buildSha256": "028a8092547112467459d8e57bb2d9e5dac57c7aa9ada50459e7f91678eead21",
+  "version": "1.20.9",
+  "buildSha256": "3c2e116c03c30ce784e40467dee2563947dea85f6a729113bb776f2d0a46c89f",
   "originalRuntimeIncluded": false,
   "accountActivationIncluded": false,
   "capabilities": [
@@ -49,45 +49,45 @@
     "offline-brotli-engine-packaging"
   ],
   "assetMap": {
-    "bitmaps/logo-128-color.png": "assets/f798391cd06acf70d10bc5bf808d350b.png",
-    "bitmaps/logo-128-nooutline.png": "assets/f798391cd06acf70d10bc5bf808d350b.png",
-    "hardening/upscale-worker.js": "assets/f535886562ca0261143a7e13aae6f8fe.js",
-    "local/background.js": "assets/3def0f83c4c7988983a5e2b98ada831f.js",
-    "local/collect.js": "assets/d2614bf625d73722fb23b2e196e09d94.js",
-    "local/index.html": "assets/a3b663972a6e3254bd694f30c9f2e313.html",
-    "local/large-stream-worker.js": "assets/e055d3a187c21e2482f2c96b7ead83ec.js",
-    "local/offscreen.html": "assets/7655ac47676b14f8839375061946131f.html",
-    "local/offscreen.js": "assets/c6e567987459492f9ec527efa44b9846.js",
-    "local/popup.css": "assets/137237f219a59ef64acbcc1d7f7b6aa1.css",
-    "local/popup.html": "assets/761707bd2a373e327b7b6e893a5f128f.html",
-    "local/popup.js": "assets/8e1feaa8730c6b0a9e9e64a05dd9f456.js",
-    "local/stream-worker.js": "assets/d58652f76deab724782b801e4f7765de.js",
-    "local/style.css": "assets/fcbf986e5b6a36c674bbf87e48db8cd2.css",
-    "local/ui.js": "assets/ce6318a4d8be85e6b542bc4a67df3d80.js",
-    "shared/3VXXW3GS.js": "assets/1ac21547b0b1a609d59ac126a2dda5e4.js",
-    "shared/53VOBGCH.js": "assets/e067e89927cd14df139516aac1149300.js",
-    "shared/CQIA5YMQ.js": "assets/a32917276419814f931bbb458ed3684e.js",
-    "shared/EVWXJ7SO.js": "assets/ef69be42a42da605df761e87b56c9139.js",
-    "shared/FIDA7D5F.js": "assets/2cb62fb7ee1714840a5689bc312021a9.js",
-    "shared/GVH5IPED.js": "assets/9ddd736e57fd2f9ad074902a90d82ceb.js",
-    "shared/IFYAWLI7.js": "assets/a800c34b332d28a8f13abc6df930dcd9.js",
-    "shared/IXTHZPC5.js": "assets/1bbc0ada77ce38f9dbb0d56da38998c0.js",
-    "shared/J4ESPX6I.js": "assets/9464d46504fc5046cb5927feadb7abe4.js",
-    "shared/JPET4HVS.js": "assets/ec487a60a11b5a9a2d0dc356027b9d03.js",
-    "shared/KG552456.js": "assets/18c92d528bb5417f856ed15aee488eca.js",
-    "shared/LBQYAN7B.js": "assets/cbbcf61199a477bb2bb5d27fd09232d3.js",
-    "shared/PAS6SJFN.js": "assets/33513684182870c13af3529e1a67cb37.js",
-    "shared/TNOLK5G5.js": "assets/e0ff60aa20630087fe2f168eafac94d5.js",
-    "shared/URTQBOKN.js": "assets/8b0c435b0623c60ac184fd489f9493c5.js",
-    "shared/Z4K4I4CB.js": "assets/5ab0692082a502e18efd0388dc0f6a36.js",
-    "upscale/app.js": "assets/b9a15dad3cd8abbc212902b711e9c1c5.js",
-    "upscale/index.html": "assets/85b3a4d5b2626e2b06ffea314ade559e.html",
-    "upscale/style.css": "assets/000bac34a96ac13f0efc423bb7512f90.css",
-    "vendor/brotli/brotli_dec_wasm_bg.wasm": "assets/15f0b2769bbc5f93a0afe678d1fb6043.bin",
-    "vendor/brotli/decoder.js": "assets/c78bc6d71a1fa4eb0cb7c2d8751fdab9.js",
-    "vendor/ffmpeg/ffmpeg-core.js": "assets/24c90494edfb77b9edf35fa7c36f5083.js",
-    "vendor/ffmpeg/ffmpeg-core.wasm": "assets/373ed597e99937603bab17a4c673badc.bin",
-    "vendor/sha256/hasher.js": "assets/ffa04ef06a89ecf66ce2afbae9509ba8.js"
+    "bitmaps/logo-128-color.png": "assets/b9d9f05b40b1f24525a5edc693a20229.png",
+    "bitmaps/logo-128-nooutline.png": "assets/b9d9f05b40b1f24525a5edc693a20229.png",
+    "hardening/upscale-worker.js": "assets/b0b865ab5f772e6974a2d6eed9ea8036.js",
+    "local/background.js": "assets/7946767494a8d4bd873bbf532e01fc3e.js",
+    "local/collect.js": "assets/e21c18ea72fe6c082568919624d4d535.js",
+    "local/index.html": "assets/5485f8862031432db85ad0e574100710.html",
+    "local/large-stream-worker.js": "assets/9e938d0b06348eb958dc5f09b71cbbe4.js",
+    "local/offscreen.html": "assets/ace324f1b5f477ee9a462525a84a35bd.html",
+    "local/offscreen.js": "assets/75255940cc3d0a97afe29a0a9a36d0ec.js",
+    "local/popup.css": "assets/83f79842824a2af784580e7849e0a8d7.css",
+    "local/popup.html": "assets/3b85f4cd98ae641712432a9409719a9c.html",
+    "local/popup.js": "assets/986d7deeb840037a3463eb562955cb66.js",
+    "local/stream-worker.js": "assets/8e2fc7a31715d83942dff642a9e6bf4a.js",
+    "local/style.css": "assets/6e981b97f27a0cc7b25a96121609d341.css",
+    "local/ui.js": "assets/1c99e382a2f25f57a9db5adfa5d9cb74.js",
+    "shared/3VXXW3GS.js": "assets/cbe844cfcbb51c55a3cbf7c50e0d8168.js",
+    "shared/53VOBGCH.js": "assets/0def5157f4c5a882071cd14db0c66118.js",
+    "shared/GTZTN5U2.js": "assets/7c06d891feffc6d10462af3992827bbe.js",
+    "shared/GVH5IPED.js": "assets/b8db1d3f575b3516c4700a8726608035.js",
+    "shared/HFR2DK3P.js": "assets/c6681d878156c27abd1375945400c7f1.js",
+    "shared/IXTHZPC5.js": "assets/7c93dd531934ad5f7a249031ca33c2a1.js",
+    "shared/JPET4HVS.js": "assets/4019d0ab1eca26fdcf47259ff278aec0.js",
+    "shared/KG552456.js": "assets/cb4aec21d090b54a573a4db7baa5d5be.js",
+    "shared/KI6GM2L2.js": "assets/24cb3d1bb38363bbba1b802df81c6872.js",
+    "shared/L2IJ2GBK.js": "assets/c942f7934c502cef5d881595e897e44c.js",
+    "shared/LBQYAN7B.js": "assets/63fe6a0d3324239f3efb3d8a5b59ef8e.js",
+    "shared/MWXRFX52.js": "assets/ebbf5db16eefb952fe1934678328a4e6.js",
+    "shared/OMRGQJSN.js": "assets/bde1f2e233e15ed790f4363a018c1cf0.js",
+    "shared/PAS6SJFN.js": "assets/2a79486aea66486add4121b260b01a41.js",
+    "shared/TNOLK5G5.js": "assets/ccaa8ee8e81333f37b8f3b1b1cacb571.js",
+    "shared/URTQBOKN.js": "assets/457f6b81d161ecc96e18f869a38cae8b.js",
+    "upscale/app.js": "assets/a3776956fa4f5cd84f0361b6edcafa9a.js",
+    "upscale/index.html": "assets/6ff7d540082a242ad556a0a5665ceec6.html",
+    "upscale/style.css": "assets/c94681f9d8197bcab45de5464bcef448.css",
+    "vendor/brotli/brotli_dec_wasm_bg.wasm": "assets/113d2275973e0b831465bca7492929ae.bin",
+    "vendor/brotli/decoder.js": "assets/ac9a57d516150db2b4a67ba5e54d80b7.js",
+    "vendor/ffmpeg/ffmpeg-core.js": "assets/0902942780a4ba8e4ce2e47a4868d11a.js",
+    "vendor/ffmpeg/ffmpeg-core.wasm": "assets/218fa5cc68035e56c564137750b620f6.bin",
+    "vendor/sha256/hasher.js": "assets/224003b64aed744aa1cc9e176d98102a.js"
   },
   "protection": {
     "version": 2,
@@ -108,9 +108,9 @@
       "format": "my-video-engine-v2",
       "algorithm": "AES-256-GCM",
       "compression": "brotli",
-      "cipherPath": "assets/373ed597e99937603bab17a4c673badc.bin",
-      "coreModulePath": "assets/ce97d2f01773b40162cb7b21c7f75e1e.js",
-      "iv": "Eaj8Qz9CSuPwmosg",
+      "cipherPath": "assets/218fa5cc68035e56c564137750b620f6.bin",
+      "coreModulePath": "assets/1b233b5bb60bcb0f32e1984303fbdfe3.js",
+      "iv": "G0RvuoxMResL++0D",
       "tagBits": 128,
       "plaintextBytes": 32232419,
       "compressedBytes": 7280521,
@@ -121,8 +121,8 @@
         "windowBits": 22
       },
       "decoder": {
-        "modulePath": "assets/c78bc6d71a1fa4eb0cb7c2d8751fdab9.js",
-        "wasmPath": "assets/15f0b2769bbc5f93a0afe678d1fb6043.bin",
+        "modulePath": "assets/ac9a57d516150db2b4a67ba5e54d80b7.js",
+        "wasmPath": "assets/113d2275973e0b831465bca7492929ae.bin",
         "wasmBytes": 208439,
         "wasmSha256": "79b29cb1790560f0a0f32b4a31d935e2782875e4a367fde23c81d986b327ec3f"
       }
@@ -132,7 +132,7 @@
   "entries": [
     {
       "input": "src/local/background.ts",
-      "output": "assets/3def0f83c4c7988983a5e2b98ada831f.js",
+      "output": "assets/7946767494a8d4bd873bbf532e01fc3e.js",
       "format": "esm",
       "inputs": [
         "src/data/database.ts",
@@ -157,72 +157,72 @@
       ],
       "imports": [
         {
-          "path": "assets/ef69be42a42da605df761e87b56c9139.js",
+          "path": "assets/c6681d878156c27abd1375945400c7f1.js",
           "kind": "import-statement",
           "external": false,
-          "logicalPath": "shared/EVWXJ7SO.js"
+          "logicalPath": "shared/HFR2DK3P.js"
         },
         {
-          "path": "assets/9ddd736e57fd2f9ad074902a90d82ceb.js",
+          "path": "assets/b8db1d3f575b3516c4700a8726608035.js",
           "kind": "import-statement",
           "external": false,
           "logicalPath": "shared/GVH5IPED.js"
         },
         {
-          "path": "assets/1bbc0ada77ce38f9dbb0d56da38998c0.js",
+          "path": "assets/7c93dd531934ad5f7a249031ca33c2a1.js",
           "kind": "import-statement",
           "external": false,
           "logicalPath": "shared/IXTHZPC5.js"
         },
         {
-          "path": "assets/a32917276419814f931bbb458ed3684e.js",
+          "path": "assets/c942f7934c502cef5d881595e897e44c.js",
           "kind": "import-statement",
           "external": false,
-          "logicalPath": "shared/CQIA5YMQ.js"
+          "logicalPath": "shared/L2IJ2GBK.js"
         },
         {
-          "path": "assets/2cb62fb7ee1714840a5689bc312021a9.js",
+          "path": "assets/bde1f2e233e15ed790f4363a018c1cf0.js",
           "kind": "import-statement",
           "external": false,
-          "logicalPath": "shared/FIDA7D5F.js"
+          "logicalPath": "shared/OMRGQJSN.js"
         },
         {
-          "path": "assets/1ac21547b0b1a609d59ac126a2dda5e4.js",
+          "path": "assets/cbe844cfcbb51c55a3cbf7c50e0d8168.js",
           "kind": "import-statement",
           "external": false,
           "logicalPath": "shared/3VXXW3GS.js"
         },
         {
-          "path": "assets/5ab0692082a502e18efd0388dc0f6a36.js",
+          "path": "assets/7c06d891feffc6d10462af3992827bbe.js",
           "kind": "import-statement",
           "external": false,
-          "logicalPath": "shared/Z4K4I4CB.js"
+          "logicalPath": "shared/GTZTN5U2.js"
         },
         {
-          "path": "assets/ec487a60a11b5a9a2d0dc356027b9d03.js",
+          "path": "assets/4019d0ab1eca26fdcf47259ff278aec0.js",
           "kind": "import-statement",
           "external": false,
           "logicalPath": "shared/JPET4HVS.js"
         },
         {
-          "path": "assets/8b0c435b0623c60ac184fd489f9493c5.js",
+          "path": "assets/457f6b81d161ecc96e18f869a38cae8b.js",
           "kind": "import-statement",
           "external": false,
           "logicalPath": "shared/URTQBOKN.js"
         },
         {
-          "path": "assets/cbbcf61199a477bb2bb5d27fd09232d3.js",
+          "path": "assets/63fe6a0d3324239f3efb3d8a5b59ef8e.js",
           "kind": "import-statement",
           "external": false,
           "logicalPath": "shared/LBQYAN7B.js"
         }
       ],
       "logicalOutput": "local/background.js",
-      "bytes": 37133
+      "bytes": 37509
     },
     {
       "input": "src/local/collect.ts",
-      "output": "assets/d2614bf625d73722fb23b2e196e09d94.js",
+      "output": "assets/e21c18ea72fe6c082568919624d4d535.js",
       "format": "iife",
       "inputs": [
         "src/local/antivirus.ts",
@@ -242,7 +242,7 @@
     },
     {
       "input": "src/local/offscreen.ts",
-      "output": "assets/c6e567987459492f9ec527efa44b9846.js",
+      "output": "assets/75255940cc3d0a97afe29a0a9a36d0ec.js",
       "format": "esm",
       "external": [
         "../vendor/sha256/hasher.js"
@@ -270,67 +270,67 @@
       ],
       "imports": [
         {
-          "path": "assets/ef69be42a42da605df761e87b56c9139.js",
+          "path": "assets/c6681d878156c27abd1375945400c7f1.js",
           "kind": "import-statement",
           "external": false,
-          "logicalPath": "shared/EVWXJ7SO.js"
+          "logicalPath": "shared/HFR2DK3P.js"
         },
         {
-          "path": "assets/9464d46504fc5046cb5927feadb7abe4.js",
+          "path": "assets/ebbf5db16eefb952fe1934678328a4e6.js",
           "kind": "import-statement",
           "external": false,
-          "logicalPath": "shared/J4ESPX6I.js"
+          "logicalPath": "shared/MWXRFX52.js"
         },
         {
-          "path": "assets/9ddd736e57fd2f9ad074902a90d82ceb.js",
+          "path": "assets/b8db1d3f575b3516c4700a8726608035.js",
           "kind": "import-statement",
           "external": false,
           "logicalPath": "shared/GVH5IPED.js"
         },
         {
-          "path": "assets/1bbc0ada77ce38f9dbb0d56da38998c0.js",
+          "path": "assets/7c93dd531934ad5f7a249031ca33c2a1.js",
           "kind": "import-statement",
           "external": false,
           "logicalPath": "shared/IXTHZPC5.js"
         },
         {
-          "path": "assets/18c92d528bb5417f856ed15aee488eca.js",
+          "path": "assets/cb4aec21d090b54a573a4db7baa5d5be.js",
           "kind": "import-statement",
           "external": false,
           "logicalPath": "shared/KG552456.js"
         },
         {
-          "path": "assets/1ac21547b0b1a609d59ac126a2dda5e4.js",
+          "path": "assets/cbe844cfcbb51c55a3cbf7c50e0d8168.js",
           "kind": "import-statement",
           "external": false,
           "logicalPath": "shared/3VXXW3GS.js"
         },
         {
-          "path": "assets/5ab0692082a502e18efd0388dc0f6a36.js",
+          "path": "assets/7c06d891feffc6d10462af3992827bbe.js",
           "kind": "import-statement",
           "external": false,
-          "logicalPath": "shared/Z4K4I4CB.js"
+          "logicalPath": "shared/GTZTN5U2.js"
         },
         {
-          "path": "assets/ec487a60a11b5a9a2d0dc356027b9d03.js",
+          "path": "assets/4019d0ab1eca26fdcf47259ff278aec0.js",
           "kind": "import-statement",
           "external": false,
           "logicalPath": "shared/JPET4HVS.js"
         },
         {
-          "path": "assets/8b0c435b0623c60ac184fd489f9493c5.js",
+          "path": "assets/457f6b81d161ecc96e18f869a38cae8b.js",
           "kind": "import-statement",
           "external": false,
           "logicalPath": "shared/URTQBOKN.js"
         },
         {
-          "path": "assets/cbbcf61199a477bb2bb5d27fd09232d3.js",
+          "path": "assets/63fe6a0d3324239f3efb3d8a5b59ef8e.js",
           "kind": "import-statement",
           "external": false,
           "logicalPath": "shared/LBQYAN7B.js"
         },
         {
-          "path": "assets/ffa04ef06a89ecf66ce2afbae9509ba8.js",
+          "path": "assets/224003b64aed744aa1cc9e176d98102a.js",
           "kind": "import-statement",
           "external": true,
           "logicalPath": "vendor/sha256/hasher.js"
@@ -341,7 +341,7 @@
     },
     {
       "input": "src/local/ui.ts",
-      "output": "assets/ce6318a4d8be85e6b542bc4a67df3d80.js",
+      "output": "assets/1c99e382a2f25f57a9db5adfa5d9cb74.js",
       "format": "esm",
       "inputs": [
         "src/data/database.ts",
@@ -362,60 +362,60 @@
       ],
       "imports": [
         {
-          "path": "assets/a800c34b332d28a8f13abc6df930dcd9.js",
+          "path": "assets/24cb3d1bb38363bbba1b802df81c6872.js",
           "kind": "import-statement",
           "external": false,
-          "logicalPath": "shared/IFYAWLI7.js"
+          "logicalPath": "shared/KI6GM2L2.js"
         },
         {
-          "path": "assets/1bbc0ada77ce38f9dbb0d56da38998c0.js",
+          "path": "assets/7c93dd531934ad5f7a249031ca33c2a1.js",
           "kind": "import-statement",
           "external": false,
           "logicalPath": "shared/IXTHZPC5.js"
         },
         {
-          "path": "assets/2cb62fb7ee1714840a5689bc312021a9.js",
+          "path": "assets/bde1f2e233e15ed790f4363a018c1cf0.js",
           "kind": "import-statement",
           "external": false,
-          "logicalPath": "shared/FIDA7D5F.js"
+          "logicalPath": "shared/OMRGQJSN.js"
         },
         {
-          "path": "assets/1ac21547b0b1a609d59ac126a2dda5e4.js",
+          "path": "assets/cbe844cfcbb51c55a3cbf7c50e0d8168.js",
           "kind": "import-statement",
           "external": false,
           "logicalPath": "shared/3VXXW3GS.js"
         },
         {
-          "path": "assets/5ab0692082a502e18efd0388dc0f6a36.js",
+          "path": "assets/7c06d891feffc6d10462af3992827bbe.js",
           "kind": "import-statement",
           "external": false,
-          "logicalPath": "shared/Z4K4I4CB.js"
+          "logicalPath": "shared/GTZTN5U2.js"
         },
         {
-          "path": "assets/ec487a60a11b5a9a2d0dc356027b9d03.js",
+          "path": "assets/4019d0ab1eca26fdcf47259ff278aec0.js",
           "kind": "import-statement",
           "external": false,
           "logicalPath": "shared/JPET4HVS.js"
         },
         {
-          "path": "assets/8b0c435b0623c60ac184fd489f9493c5.js",
+          "path": "assets/457f6b81d161ecc96e18f869a38cae8b.js",
           "kind": "import-statement",
           "external": false,
           "logicalPath": "shared/URTQBOKN.js"
         },
         {
-          "path": "assets/cbbcf61199a477bb2bb5d27fd09232d3.js",
+          "path": "assets/63fe6a0d3324239f3efb3d8a5b59ef8e.js",
           "kind": "import-statement",
           "external": false,
           "logicalPath": "shared/LBQYAN7B.js"
         }
       ],
       "logicalOutput": "local/ui.js",
-      "bytes": 22945
+      "bytes": 23090
     },
     {
       "input": "src/local/popup.ts",
-      "output": "assets/8e1feaa8730c6b0a9e9e64a05dd9f456.js",
+      "output": "assets/986d7deeb840037a3463eb562955cb66.js",
       "format": "esm",
       "inputs": [
         "src/data/database.ts",
@@ -435,43 +435,43 @@
       ],
       "imports": [
         {
-          "path": "assets/a800c34b332d28a8f13abc6df930dcd9.js",
+          "path": "assets/24cb3d1bb38363bbba1b802df81c6872.js",
           "kind": "import-statement",
           "external": false,
-          "logicalPath": "shared/IFYAWLI7.js"
+          "logicalPath": "shared/KI6GM2L2.js"
         },
         {
-          "path": "assets/2cb62fb7ee1714840a5689bc312021a9.js",
+          "path": "assets/bde1f2e233e15ed790f4363a018c1cf0.js",
           "kind": "import-statement",
           "external": false,
-          "logicalPath": "shared/FIDA7D5F.js"
+          "logicalPath": "shared/OMRGQJSN.js"
         },
         {
-          "path": "assets/1ac21547b0b1a609d59ac126a2dda5e4.js",
+          "path": "assets/cbe844cfcbb51c55a3cbf7c50e0d8168.js",
           "kind": "import-statement",
           "external": false,
           "logicalPath": "shared/3VXXW3GS.js"
         },
         {
-          "path": "assets/5ab0692082a502e18efd0388dc0f6a36.js",
+          "path": "assets/7c06d891feffc6d10462af3992827bbe.js",
           "kind": "import-statement",
           "external": false,
-          "logicalPath": "shared/Z4K4I4CB.js"
+          "logicalPath": "shared/GTZTN5U2.js"
         },
         {
-          "path": "assets/ec487a60a11b5a9a2d0dc356027b9d03.js",
+          "path": "assets/4019d0ab1eca26fdcf47259ff278aec0.js",
           "kind": "import-statement",
           "external": false,
           "logicalPath": "shared/JPET4HVS.js"
         },
         {
-          "path": "assets/8b0c435b0623c60ac184fd489f9493c5.js",
+          "path": "assets/457f6b81d161ecc96e18f869a38cae8b.js",
           "kind": "import-statement",
           "external": false,
           "logicalPath": "shared/URTQBOKN.js"
         },
         {
-          "path": "assets/cbbcf61199a477bb2bb5d27fd09232d3.js",
+          "path": "assets/63fe6a0d3324239f3efb3d8a5b59ef8e.js",
           "kind": "import-statement",
           "external": false,
           "logicalPath": "shared/LBQYAN7B.js"
@@ -482,7 +482,7 @@
     },
     {
       "input": "src/local/stream-worker.ts",
-      "output": "assets/d58652f76deab724782b801e4f7765de.js",
+      "output": "assets/8e2fc7a31715d83942dff642a9e6bf4a.js",
       "format": "esm",
       "external": [
         "../vendor/ffmpeg/ffmpeg-core.js"
@@ -506,67 +506,67 @@
       ],
       "imports": [
         {
-          "path": "assets/9464d46504fc5046cb5927feadb7abe4.js",
+          "path": "assets/ebbf5db16eefb952fe1934678328a4e6.js",
           "kind": "import-statement",
           "external": false,
-          "logicalPath": "shared/J4ESPX6I.js"
+          "logicalPath": "shared/MWXRFX52.js"
         },
         {
-          "path": "assets/9ddd736e57fd2f9ad074902a90d82ceb.js",
+          "path": "assets/b8db1d3f575b3516c4700a8726608035.js",
           "kind": "import-statement",
           "external": false,
           "logicalPath": "shared/GVH5IPED.js"
         },
         {
-          "path": "assets/1bbc0ada77ce38f9dbb0d56da38998c0.js",
+          "path": "assets/7c93dd531934ad5f7a249031ca33c2a1.js",
           "kind": "import-statement",
           "external": false,
           "logicalPath": "shared/IXTHZPC5.js"
         },
         {
-          "path": "assets/33513684182870c13af3529e1a67cb37.js",
+          "path": "assets/2a79486aea66486add4121b260b01a41.js",
           "kind": "import-statement",
           "external": false,
           "logicalPath": "shared/PAS6SJFN.js"
         },
         {
-          "path": "assets/e0ff60aa20630087fe2f168eafac94d5.js",
+          "path": "assets/ccaa8ee8e81333f37b8f3b1b1cacb571.js",
           "kind": "import-statement",
           "external": false,
           "logicalPath": "shared/TNOLK5G5.js"
         },
         {
-          "path": "assets/18c92d528bb5417f856ed15aee488eca.js",
+          "path": "assets/cb4aec21d090b54a573a4db7baa5d5be.js",
           "kind": "import-statement",
           "external": false,
           "logicalPath": "shared/KG552456.js"
         },
         {
-          "path": "assets/1ac21547b0b1a609d59ac126a2dda5e4.js",
+          "path": "assets/cbe844cfcbb51c55a3cbf7c50e0d8168.js",
           "kind": "import-statement",
           "external": false,
           "logicalPath": "shared/3VXXW3GS.js"
         },
         {
-          "path": "assets/5ab0692082a502e18efd0388dc0f6a36.js",
+          "path": "assets/7c06d891feffc6d10462af3992827bbe.js",
           "kind": "import-statement",
           "external": false,
-          "logicalPath": "shared/Z4K4I4CB.js"
+          "logicalPath": "shared/GTZTN5U2.js"
         },
         {
-          "path": "assets/8b0c435b0623c60ac184fd489f9493c5.js",
+          "path": "assets/457f6b81d161ecc96e18f869a38cae8b.js",
           "kind": "import-statement",
           "external": false,
           "logicalPath": "shared/URTQBOKN.js"
         },
         {
-          "path": "assets/cbbcf61199a477bb2bb5d27fd09232d3.js",
+          "path": "assets/63fe6a0d3324239f3efb3d8a5b59ef8e.js",
           "kind": "import-statement",
           "external": false,
           "logicalPath": "shared/LBQYAN7B.js"
         },
         {
-          "path": "assets/24c90494edfb77b9edf35fa7c36f5083.js",
+          "path": "assets/0902942780a4ba8e4ce2e47a4868d11a.js",
           "kind": "import-statement",
           "external": true,
           "logicalPath": "vendor/ffmpeg/ffmpeg-core.js"
@@ -577,7 +577,7 @@
     },
     {
       "input": "src/local/large-stream-worker.ts",
-      "output": "assets/e055d3a187c21e2482f2c96b7ead83ec.js",
+      "output": "assets/9e938d0b06348eb958dc5f09b71cbbe4.js",
       "format": "esm",
       "external": [
         "../vendor/ffmpeg/ffmpeg-core.js"
@@ -599,49 +599,49 @@
       ],
       "imports": [
         {
-          "path": "assets/9464d46504fc5046cb5927feadb7abe4.js",
+          "path": "assets/ebbf5db16eefb952fe1934678328a4e6.js",
           "kind": "import-statement",
           "external": false,
-          "logicalPath": "shared/J4ESPX6I.js"
+          "logicalPath": "shared/MWXRFX52.js"
         },
         {
-          "path": "assets/9ddd736e57fd2f9ad074902a90d82ceb.js",
+          "path": "assets/b8db1d3f575b3516c4700a8726608035.js",
           "kind": "import-statement",
           "external": false,
           "logicalPath": "shared/GVH5IPED.js"
         },
         {
-          "path": "assets/1bbc0ada77ce38f9dbb0d56da38998c0.js",
+          "path": "assets/7c93dd531934ad5f7a249031ca33c2a1.js",
           "kind": "import-statement",
           "external": false,
           "logicalPath": "shared/IXTHZPC5.js"
         },
         {
-          "path": "assets/e0ff60aa20630087fe2f168eafac94d5.js",
+          "path": "assets/ccaa8ee8e81333f37b8f3b1b1cacb571.js",
           "kind": "import-statement",
           "external": false,
           "logicalPath": "shared/TNOLK5G5.js"
         },
         {
-          "path": "assets/18c92d528bb5417f856ed15aee488eca.js",
+          "path": "assets/cb4aec21d090b54a573a4db7baa5d5be.js",
           "kind": "import-statement",
           "external": false,
           "logicalPath": "shared/KG552456.js"
         },
         {
-          "path": "assets/5ab0692082a502e18efd0388dc0f6a36.js",
+          "path": "assets/7c06d891feffc6d10462af3992827bbe.js",
           "kind": "import-statement",
           "external": false,
-          "logicalPath": "shared/Z4K4I4CB.js"
+          "logicalPath": "shared/GTZTN5U2.js"
         },
         {
-          "path": "assets/cbbcf61199a477bb2bb5d27fd09232d3.js",
+          "path": "assets/63fe6a0d3324239f3efb3d8a5b59ef8e.js",
           "kind": "import-statement",
           "external": false,
           "logicalPath": "shared/LBQYAN7B.js"
         },
         {
-          "path": "assets/24c90494edfb77b9edf35fa7c36f5083.js",
+          "path": "assets/0902942780a4ba8e4ce2e47a4868d11a.js",
           "kind": "import-statement",
           "external": true,
           "logicalPath": "vendor/ffmpeg/ffmpeg-core.js"
@@ -652,7 +652,7 @@
     },
     {
       "input": "src/upscale/worker.ts",
-      "output": "assets/f535886562ca0261143a7e13aae6f8fe.js",
+      "output": "assets/b0b865ab5f772e6974a2d6eed9ea8036.js",
       "format": "esm",
       "external": [
         "../vendor/ffmpeg/ffmpeg-core.js"
@@ -671,49 +671,49 @@
       ],
       "imports": [
         {
-          "path": "assets/33513684182870c13af3529e1a67cb37.js",
+          "path": "assets/2a79486aea66486add4121b260b01a41.js",
           "kind": "import-statement",
           "external": false,
           "logicalPath": "shared/PAS6SJFN.js"
         },
         {
-          "path": "assets/e0ff60aa20630087fe2f168eafac94d5.js",
+          "path": "assets/ccaa8ee8e81333f37b8f3b1b1cacb571.js",
           "kind": "import-statement",
           "external": false,
           "logicalPath": "shared/TNOLK5G5.js"
         },
         {
-          "path": "assets/18c92d528bb5417f856ed15aee488eca.js",
+          "path": "assets/cb4aec21d090b54a573a4db7baa5d5be.js",
           "kind": "import-statement",
           "external": false,
           "logicalPath": "shared/KG552456.js"
         },
         {
-          "path": "assets/e067e89927cd14df139516aac1149300.js",
+          "path": "assets/0def5157f4c5a882071cd14db0c66118.js",
           "kind": "import-statement",
           "external": false,
           "logicalPath": "shared/53VOBGCH.js"
         },
         {
-          "path": "assets/ec487a60a11b5a9a2d0dc356027b9d03.js",
+          "path": "assets/4019d0ab1eca26fdcf47259ff278aec0.js",
           "kind": "import-statement",
           "external": false,
           "logicalPath": "shared/JPET4HVS.js"
         },
         {
-          "path": "assets/8b0c435b0623c60ac184fd489f9493c5.js",
+          "path": "assets/457f6b81d161ecc96e18f869a38cae8b.js",
           "kind": "import-statement",
           "external": false,
           "logicalPath": "shared/URTQBOKN.js"
         },
         {
-          "path": "assets/cbbcf61199a477bb2bb5d27fd09232d3.js",
+          "path": "assets/63fe6a0d3324239f3efb3d8a5b59ef8e.js",
           "kind": "import-statement",
           "external": false,
           "logicalPath": "shared/LBQYAN7B.js"
         },
         {
-          "path": "assets/24c90494edfb77b9edf35fa7c36f5083.js",
+          "path": "assets/0902942780a4ba8e4ce2e47a4868d11a.js",
           "kind": "import-statement",
           "external": true,
           "logicalPath": "vendor/ffmpeg/ffmpeg-core.js"
@@ -724,7 +724,7 @@
     },
     {
       "input": "src/ui/app.ts",
-      "output": "assets/b9a15dad3cd8abbc212902b711e9c1c5.js",
+      "output": "assets/a3776956fa4f5cd84f0361b6edcafa9a.js",
       "format": "esm",
       "inputs": [
         "src/data/database.ts",
@@ -743,49 +743,49 @@
       ],
       "imports": [
         {
-          "path": "assets/a32917276419814f931bbb458ed3684e.js",
+          "path": "assets/c942f7934c502cef5d881595e897e44c.js",
           "kind": "import-statement",
           "external": false,
-          "logicalPath": "shared/CQIA5YMQ.js"
+          "logicalPath": "shared/L2IJ2GBK.js"
         },
         {
-          "path": "assets/2cb62fb7ee1714840a5689bc312021a9.js",
+          "path": "assets/bde1f2e233e15ed790f4363a018c1cf0.js",
           "kind": "import-statement",
           "external": false,
-          "logicalPath": "shared/FIDA7D5F.js"
+          "logicalPath": "shared/OMRGQJSN.js"
         },
         {
-          "path": "assets/1ac21547b0b1a609d59ac126a2dda5e4.js",
+          "path": "assets/cbe844cfcbb51c55a3cbf7c50e0d8168.js",
           "kind": "import-statement",
           "external": false,
           "logicalPath": "shared/3VXXW3GS.js"
         },
         {
-          "path": "assets/5ab0692082a502e18efd0388dc0f6a36.js",
+          "path": "assets/7c06d891feffc6d10462af3992827bbe.js",
           "kind": "import-statement",
           "external": false,
-          "logicalPath": "shared/Z4K4I4CB.js"
+          "logicalPath": "shared/GTZTN5U2.js"
         },
         {
-          "path": "assets/e067e89927cd14df139516aac1149300.js",
+          "path": "assets/0def5157f4c5a882071cd14db0c66118.js",
           "kind": "import-statement",
           "external": false,
           "logicalPath": "shared/53VOBGCH.js"
         },
         {
-          "path": "assets/ec487a60a11b5a9a2d0dc356027b9d03.js",
+          "path": "assets/4019d0ab1eca26fdcf47259ff278aec0.js",
           "kind": "import-statement",
           "external": false,
           "logicalPath": "shared/JPET4HVS.js"
         },
         {
-          "path": "assets/8b0c435b0623c60ac184fd489f9493c5.js",
+          "path": "assets/457f6b81d161ecc96e18f869a38cae8b.js",
           "kind": "import-statement",
           "external": false,
           "logicalPath": "shared/URTQBOKN.js"
         },
         {
-          "path": "assets/cbbcf61199a477bb2bb5d27fd09232d3.js",
+          "path": "assets/63fe6a0d3324239f3efb3d8a5b59ef8e.js",
           "kind": "import-statement",
           "external": false,
           "logicalPath": "shared/LBQYAN7B.js"
@@ -797,25 +797,25 @@
   ],
   "sharedChunks": [
     {
-      "output": "assets/ef69be42a42da605df761e87b56c9139.js",
+      "output": "assets/c6681d878156c27abd1375945400c7f1.js",
       "inputs": [
         "src/local/media-file.ts"
       ],
       "imports": [
         {
-          "path": "assets/5ab0692082a502e18efd0388dc0f6a36.js",
+          "path": "assets/7c06d891feffc6d10462af3992827bbe.js",
           "kind": "import-statement",
           "external": false,
-          "logicalPath": "shared/Z4K4I4CB.js"
+          "logicalPath": "shared/GTZTN5U2.js"
         },
         {
-          "path": "assets/8b0c435b0623c60ac184fd489f9493c5.js",
+          "path": "assets/457f6b81d161ecc96e18f869a38cae8b.js",
           "kind": "import-statement",
           "external": false,
           "logicalPath": "shared/URTQBOKN.js"
         },
         {
-          "path": "assets/cbbcf61199a477bb2bb5d27fd09232d3.js",
+          "path": "assets/63fe6a0d3324239f3efb3d8a5b59ef8e.js",
           "kind": "import-statement",
           "external": false,
           "logicalPath": "shared/LBQYAN7B.js"
@@ -829,11 +829,11 @@
         "e",
         "f"
       ],
-      "logicalOutput": "shared/EVWXJ7SO.js",
+      "logicalOutput": "shared/HFR2DK3P.js",
       "bytes": 5896
     },
     {
-      "output": "assets/a800c34b332d28a8f13abc6df930dcd9.js",
+      "output": "assets/24cb3d1bb38363bbba1b802df81c6872.js",
       "inputs": [
         "src/local/labels.ts",
         "src/local/media-copy.ts",
@@ -841,13 +841,13 @@
       ],
       "imports": [
         {
-          "path": "assets/5ab0692082a502e18efd0388dc0f6a36.js",
+          "path": "assets/7c06d891feffc6d10462af3992827bbe.js",
           "kind": "import-statement",
           "external": false,
-          "logicalPath": "shared/Z4K4I4CB.js"
+          "logicalPath": "shared/GTZTN5U2.js"
         },
         {
-          "path": "assets/cbbcf61199a477bb2bb5d27fd09232d3.js",
+          "path": "assets/63fe6a0d3324239f3efb3d8a5b59ef8e.js",
           "kind": "import-statement",
           "external": false,
           "logicalPath": "shared/LBQYAN7B.js"
@@ -863,27 +863,27 @@
         "g",
         "h"
       ],
-      "logicalOutput": "shared/IFYAWLI7.js",
+      "logicalOutput": "shared/KI6GM2L2.js",
       "bytes": 4628
     },
     {
-      "output": "assets/9464d46504fc5046cb5927feadb7abe4.js",
+      "output": "assets/ebbf5db16eefb952fe1934678328a4e6.js",
       "inputs": [
         "src/local/byte-assembly.ts",
         "src/local/network.ts"
       ],
       "imports": [
         {
-          "path": "assets/1bbc0ada77ce38f9dbb0d56da38998c0.js",
+          "path": "assets/7c93dd531934ad5f7a249031ca33c2a1.js",
           "kind": "import-statement",
           "external": false,
           "logicalPath": "shared/IXTHZPC5.js"
         },
         {
-          "path": "assets/5ab0692082a502e18efd0388dc0f6a36.js",
+          "path": "assets/7c06d891feffc6d10462af3992827bbe.js",
           "kind": "import-statement",
           "external": false,
-          "logicalPath": "shared/Z4K4I4CB.js"
+          "logicalPath": "shared/GTZTN5U2.js"
         }
       ],
       "exports": [
@@ -895,17 +895,17 @@
         "f",
         "g"
       ],
-      "logicalOutput": "shared/J4ESPX6I.js",
+      "logicalOutput": "shared/MWXRFX52.js",
       "bytes": 6189
     },
     {
-      "output": "assets/9ddd736e57fd2f9ad074902a90d82ceb.js",
+      "output": "assets/b8db1d3f575b3516c4700a8726608035.js",
       "inputs": [
         "src/local/page-fetch.ts"
       ],
       "imports": [
         {
-          "path": "assets/cbbcf61199a477bb2bb5d27fd09232d3.js",
+          "path": "assets/63fe6a0d3324239f3efb3d8a5b59ef8e.js",
           "kind": "import-statement",
           "external": false,
           "logicalPath": "shared/LBQYAN7B.js"
@@ -924,7 +924,7 @@
       "bytes": 5961
     },
     {
-      "output": "assets/1bbc0ada77ce38f9dbb0d56da38998c0.js",
+      "output": "assets/7c93dd531934ad5f7a249031ca33c2a1.js",
       "inputs": [
         "src/local/transport.ts"
       ],
@@ -938,7 +938,7 @@
       "bytes": 828
     },
     {
-      "output": "assets/33513684182870c13af3529e1a67cb37.js",
+      "output": "assets/2a79486aea66486add4121b260b01a41.js",
       "inputs": [
         "src/security/transfer.ts"
       ],
@@ -950,7 +950,7 @@
       "bytes": 157
     },
     {
-      "output": "assets/e0ff60aa20630087fe2f168eafac94d5.js",
+      "output": "assets/ccaa8ee8e81333f37b8f3b1b1cacb571.js",
       "inputs": [
         "src/security/decoder-policy.ts"
       ],
@@ -963,7 +963,7 @@
       "bytes": 1015
     },
     {
-      "output": "assets/18c92d528bb5417f856ed15aee488eca.js",
+      "output": "assets/cb4aec21d090b54a573a4db7baa5d5be.js",
       "inputs": [
         "src/security/internal-scan.ts"
       ],
@@ -975,19 +975,19 @@
       "bytes": 7575
     },
     {
-      "output": "assets/a32917276419814f931bbb458ed3684e.js",
+      "output": "assets/c942f7934c502cef5d881595e897e44c.js",
       "inputs": [
         "src/upscale/storage.ts"
       ],
       "imports": [
         {
-          "path": "assets/2cb62fb7ee1714840a5689bc312021a9.js",
+          "path": "assets/bde1f2e233e15ed790f4363a018c1cf0.js",
           "kind": "import-statement",
           "external": false,
-          "logicalPath": "shared/FIDA7D5F.js"
+          "logicalPath": "shared/OMRGQJSN.js"
         },
         {
-          "path": "assets/ec487a60a11b5a9a2d0dc356027b9d03.js",
+          "path": "assets/4019d0ab1eca26fdcf47259ff278aec0.js",
           "kind": "import-statement",
           "external": false,
           "logicalPath": "shared/JPET4HVS.js"
@@ -1002,11 +1002,11 @@
         "f",
         "g"
       ],
-      "logicalOutput": "shared/CQIA5YMQ.js",
+      "logicalOutput": "shared/L2IJ2GBK.js",
       "bytes": 1414
     },
     {
-      "output": "assets/2cb62fb7ee1714840a5689bc312021a9.js",
+      "output": "assets/bde1f2e233e15ed790f4363a018c1cf0.js",
       "inputs": [
         "src/data/database.ts",
         "src/local/download-folder.ts",
@@ -1014,19 +1014,19 @@
       ],
       "imports": [
         {
-          "path": "assets/1ac21547b0b1a609d59ac126a2dda5e4.js",
+          "path": "assets/cbe844cfcbb51c55a3cbf7c50e0d8168.js",
           "kind": "import-statement",
           "external": false,
           "logicalPath": "shared/3VXXW3GS.js"
         },
         {
-          "path": "assets/5ab0692082a502e18efd0388dc0f6a36.js",
+          "path": "assets/7c06d891feffc6d10462af3992827bbe.js",
           "kind": "import-statement",
           "external": false,
-          "logicalPath": "shared/Z4K4I4CB.js"
+          "logicalPath": "shared/GTZTN5U2.js"
         },
         {
-          "path": "assets/ec487a60a11b5a9a2d0dc356027b9d03.js",
+          "path": "assets/4019d0ab1eca26fdcf47259ff278aec0.js",
           "kind": "import-statement",
           "external": false,
           "logicalPath": "shared/JPET4HVS.js"
@@ -1040,23 +1040,23 @@
         "e",
         "f"
       ],
-      "logicalOutput": "shared/FIDA7D5F.js",
+      "logicalOutput": "shared/OMRGQJSN.js",
       "bytes": 9430
     },
     {
-      "output": "assets/1ac21547b0b1a609d59ac126a2dda5e4.js",
+      "output": "assets/cbe844cfcbb51c55a3cbf7c50e0d8168.js",
       "inputs": [
         "src/local/preferences.ts"
       ],
       "imports": [
         {
-          "path": "assets/8b0c435b0623c60ac184fd489f9493c5.js",
+          "path": "assets/457f6b81d161ecc96e18f869a38cae8b.js",
           "kind": "import-statement",
           "external": false,
           "logicalPath": "shared/URTQBOKN.js"
         },
         {
-          "path": "assets/cbbcf61199a477bb2bb5d27fd09232d3.js",
+          "path": "assets/63fe6a0d3324239f3efb3d8a5b59ef8e.js",
           "kind": "import-statement",
           "external": false,
           "logicalPath": "shared/LBQYAN7B.js"
@@ -1070,14 +1070,14 @@
       "bytes": 1084
     },
     {
-      "output": "assets/5ab0692082a502e18efd0388dc0f6a36.js",
+      "output": "assets/7c06d891feffc6d10462af3992827bbe.js",
       "inputs": [
         "src/local/antivirus.ts",
         "src/local/model.ts"
       ],
       "imports": [
         {
-          "path": "assets/cbbcf61199a477bb2bb5d27fd09232d3.js",
+          "path": "assets/63fe6a0d3324239f3efb3d8a5b59ef8e.js",
           "kind": "import-statement",
           "external": false,
           "logicalPath": "shared/LBQYAN7B.js"
@@ -1110,29 +1110,29 @@
         "x",
         "y"
       ],
-      "logicalOutput": "shared/Z4K4I4CB.js",
-      "bytes": 11958
+      "logicalOutput": "shared/GTZTN5U2.js",
+      "bytes": 12049
     },
     {
-      "output": "assets/e067e89927cd14df139516aac1149300.js",
+      "output": "assets/0def5157f4c5a882071cd14db0c66118.js",
       "inputs": [
         "src/upscale/processing.ts"
       ],
       "imports": [
         {
-          "path": "assets/ec487a60a11b5a9a2d0dc356027b9d03.js",
+          "path": "assets/4019d0ab1eca26fdcf47259ff278aec0.js",
           "kind": "import-statement",
           "external": false,
           "logicalPath": "shared/JPET4HVS.js"
         },
         {
-          "path": "assets/8b0c435b0623c60ac184fd489f9493c5.js",
+          "path": "assets/457f6b81d161ecc96e18f869a38cae8b.js",
           "kind": "import-statement",
           "external": false,
           "logicalPath": "shared/URTQBOKN.js"
         },
         {
-          "path": "assets/cbbcf61199a477bb2bb5d27fd09232d3.js",
+          "path": "assets/63fe6a0d3324239f3efb3d8a5b59ef8e.js",
           "kind": "import-statement",
           "external": false,
           "logicalPath": "shared/LBQYAN7B.js"
@@ -1152,13 +1152,13 @@
       "bytes": 3185
     },
     {
-      "output": "assets/ec487a60a11b5a9a2d0dc356027b9d03.js",
+      "output": "assets/4019d0ab1eca26fdcf47259ff278aec0.js",
       "inputs": [
         "src/upscale/policy.ts"
       ],
       "imports": [
         {
-          "path": "assets/cbbcf61199a477bb2bb5d27fd09232d3.js",
+          "path": "assets/63fe6a0d3324239f3efb3d8a5b59ef8e.js",
           "kind": "import-statement",
           "external": false,
           "logicalPath": "shared/LBQYAN7B.js"
@@ -1187,7 +1187,7 @@
       "bytes": 2332
     },
     {
-      "output": "assets/8b0c435b0623c60ac184fd489f9493c5.js",
+      "output": "assets/457f6b81d161ecc96e18f869a38cae8b.js",
       "inputs": [
         "src/shared/media.ts"
       ],
@@ -1206,7 +1206,7 @@
       "bytes": 977
     },
     {
-      "output": "assets/cbbcf61199a477bb2bb5d27fd09232d3.js",
+      "output": "assets/63fe6a0d3324239f3efb3d8a5b59ef8e.js",
       "inputs": [
         "src/security/validation.ts",
         "src/shared/filename.ts"
@@ -1224,7 +1224,7 @@
   "vendorModules": [
     {
       "input": "scripts/lib/browser-brotli.mjs",
-      "output": "assets/c78bc6d71a1fa4eb0cb7c2d8751fdab9.js",
+      "output": "assets/ac9a57d516150db2b4a67ba5e54d80b7.js",
       "format": "esm",
       "inputs": [
         "node_modules/brotli-dec-wasm/pkg/brotli_dec_wasm.js",
@@ -1236,7 +1236,7 @@
     },
     {
       "input": "scripts/lib/browser-sha256.mjs",
-      "output": "assets/ffa04ef06a89ecf66ce2afbae9509ba8.js",
+      "output": "assets/224003b64aed744aa1cc9e176d98102a.js",
       "format": "esm",
       "inputs": [
         "node_modules/hash-wasm/dist/index.esm.js",
@@ -1247,7 +1247,7 @@
       "bytes": 18363
     }
   ],
-  "appJavaScriptBytes": 202906,
+  "appJavaScriptBytes": 203518,
   "ffmpeg": {
     "package": "@ffmpeg/core",
     "version": "0.12.10",
@@ -1255,5 +1255,5 @@
     "bytes": 32232419
   },
   "distFiles": 51,
-  "distBytes": 7941331
+  "distBytes": 7942928
 }
