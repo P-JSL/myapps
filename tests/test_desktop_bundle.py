@@ -14,6 +14,7 @@ import zipfile
 
 
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts/build-desktop.py"
+APP_VERSION = json.loads((SCRIPT.parents[1] / "package.json").read_text(encoding="utf-8"))["version"]
 spec = importlib.util.spec_from_file_location("desktop_bundle", SCRIPT)
 bundle = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(bundle)
@@ -39,10 +40,10 @@ class DesktopBundleTests(unittest.TestCase):
         self.desktop = self.root / "desktop"
         (self.desktop / "launcher").mkdir(parents=True)
         (self.desktop / "launcher/MyVideoApp.exe").write_bytes(windows_pe())
-        (self.root / "package.json").write_text('{"version":"1.17.0"}')
-        for name in ("main.py", "engine.py", "README.ko.md", "THIRD_PARTY_NOTICES.md"):
+        (self.root / "package.json").write_text(json.dumps({"version": APP_VERSION}))
+        for name in ("main.py", "engine.py", "activity.py", "missav.py", "README.ko.md", "THIRD_PARTY_NOTICES.md"):
             (self.desktop / name).write_text("# " + name, encoding="utf-8")
-        self.lock = {"schema": 1, "version": "1.17.0", "platform": "win32-x64", "inputs": [], "notices": []}
+        self.lock = {"schema": 1, "version": APP_VERSION, "platform": "win32-x64", "inputs": [], "notices": []}
         self.make_input("python", "3.13.17", "python.nupkg", {
             "tools/python.exe": windows_pe(), "tools/pythonw.exe": windows_pe(),
             "tools/LICENSE.txt": b"Python license", "tools/python313.dll": windows_pe(),
@@ -68,6 +69,16 @@ class DesktopBundleTests(unittest.TestCase):
             "PySide6/plugins/imageformats/qpdf.dll": windows_pe(),
         })
         self.make_input("shiboken6", "6.12.0", "shiboken6.whl", {"shiboken6/__init__.py": b"# bindings"})
+        self.make_input("curl-cffi", "0.16.3", "curl_cffi.whl", {
+            "curl_cffi/__init__.py": b"# HTTP client",
+            "curl_cffi/_wrapper.pyd": windows_pe(),
+            "curl_cffi.libs/libcurl-impersonate-1172405423dc93b7aeed557f2a2ca325.dll": windows_pe(),
+        })
+        self.make_input("cffi", "2.1.1", "cffi.whl", {
+            "cffi/__init__.py": b"# C bindings", "_cffi_backend.cp313-win_amd64.pyd": windows_pe(),
+        })
+        self.make_input("certifi", "2026.10.19", "certifi.whl", {"certifi/cacert.pem": b"fixture certificate store"})
+        self.make_input("pycparser", "3.12", "pycparser.whl", {"pycparser/__init__.py": b"# parser"})
         self.make_input("ffmpeg", "9.0.2-36-g6882969ce9", "ffmpeg-test.zip", {
             "ffmpeg-test/bin/ffmpeg.exe": windows_pe(), "ffmpeg-test/bin/ffprobe.exe": windows_pe(),
             "ffmpeg-test/bin/ffplay.exe": windows_pe(), "ffmpeg-test/LICENSE.txt": b"LGPL3",
@@ -120,7 +131,7 @@ class DesktopBundleTests(unittest.TestCase):
             self.assertIsNone(archive.testzip())
             names = set(archive.namelist())
             manifest = json.loads(archive.read("MyVideoApp/APPMANIFEST.json"))
-            self.assertEqual(manifest["version"], "1.17.0")
+            self.assertEqual(manifest["version"], APP_VERSION)
             self.assertEqual(names - {"MyVideoApp/APPMANIFEST.json"}, {bundle.PREFIX + n for n in manifest["files"]})
             for name, digest in manifest["files"].items():
                 self.assertEqual(hashlib.sha256(archive.read(bundle.PREFIX + name)).hexdigest(), digest, name)

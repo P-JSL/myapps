@@ -390,7 +390,7 @@ class _FixtureEngine(engine.Engine):
 
         class OfflineDownloader:
             def __init__(self, options):
-                self.options = options
+                self.params = options
 
             def __enter__(self):
                 return self
@@ -405,7 +405,7 @@ class _FixtureEngine(engine.Engine):
                              "total_bytes": len(MEDIA), "speed": 1000, "eta": 0,
                              "info_dict": item, "filename": filename,
                              "url": PRIVATE_URL, "http_headers": {"Authorization": PRIVATE_HEADER}}
-                    for hook in self.options.get("progress_hooks", []):
+                    for hook in self.params.get("progress_hooks", []):
                         hook(value)
                 return True
 

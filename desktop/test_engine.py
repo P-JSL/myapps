@@ -41,7 +41,7 @@ def track(identifier="video", *, ext="mp4", height=1080, video="avc1.640028", au
 class FakeDownloader:
     def __init__(self, owner, options):
         self.owner = owner
-        self.options = options
+        self.params = options
         owner.seen_options.append(options)
 
     def __enter__(self):
@@ -59,7 +59,7 @@ class FakeDownloader:
             partial.write_bytes(b"partial bytes")
             raise RuntimeError("Signed source https://private.example/media?api_key=NEVER_LOG_THIS")
         path.write_bytes(self.owner.media)
-        for hook in self.options["progress_hooks"]:
+        for hook in self.params["progress_hooks"]:
             hook({"status": "downloading", "downloaded_bytes": len(self.owner.media),
                   "total_bytes": len(self.owner.media), "speed": 1000, "eta": 0})
         partial.unlink(missing_ok=True)
@@ -213,7 +213,7 @@ class EngineTests(unittest.TestCase):
         self.assertTrue(options["ignoreconfig"])
         self.assertFalse(options["remote_components"])
         self.assertFalse(options["plugin_dirs"])
-        self.assertEqual(options["concurrent_fragment_downloads"], 4)
+        self.assertEqual(options["concurrent_fragment_downloads"], 1)
         self.assertFalse(options["overwrites"])
 
     def test_audio_conversion_has_expected_codec_and_no_video(self):
@@ -314,7 +314,7 @@ class StorageTests(unittest.TestCase):
             values = {"download_folder": directory, "folder_confirmed": True, "theme": "dark", "concurrent_downloads": 2,
                       "quality": "1080", "output": "mp4", "scan_after_download": True}
             store.save_settings(values)
-            self.assertEqual(store.settings(), values)
+            self.assertEqual(store.settings(), {**values, "host_concurrent_downloads": 4})
             with self.assertRaises(ValueError):
                 store.save_settings({"concurrent_downloads": 100})
 

@@ -1103,6 +1103,6 @@ try {
   });
   await page.locator('#media-tab').click();
   await page.screenshot({ path: `${results}/local-app.png`, fullPage: true });
-  await writeFile('reports/browser.json', JSON.stringify({ buildSha256: buildInfo.buildSha256, browser: browser.version(), engine: 'independent-local', mode: 'localhost harness: protected production assets; real browser/Wasm/OPFS; Chrome extension APIs mocked', extensionInstallation: { status: 'blocked', reason: 'Chromium administrator policy: Loading of unpacked extensions is disabled by the administrator. Verified separately; policy was not changed.' }, outcomes, productionAssets: [...productionAssets].sort(), legacyRuntimeRequests, directFixtureSha256: originalHash, outboundRequests: outbound, pageErrors }, null, 2) + '\n');
-  console.log(`${outcomes.length} browser harness checks passed. Actual extension installation remains blocked by administrator policy.`);
+  await writeFile('reports/browser.json', JSON.stringify({ buildSha256: buildInfo.buildSha256, browser: browser.version(), engine: 'independent-local', mode: 'localhost harness: protected production assets; real browser/Wasm/OPFS; Chrome extension APIs mocked', extensionInstallation: { status: 'separate-suite', test: 'tests/extension-ui-installed-browser.mjs' }, outcomes, productionAssets: [...productionAssets].sort(), legacyRuntimeRequests, directFixtureSha256: originalHash, outboundRequests: outbound, pageErrors }, null, 2) + '\n');
+  console.log(`${outcomes.length} browser harness checks passed.`);
 } finally { await context.close(); await new Promise(resolve => server.close(resolve)); await rm(browserProfile, { recursive: true, force: true }); }

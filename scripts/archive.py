@@ -1,9 +1,15 @@
 """Deterministic source/install archives; native helpers use explicit file lists."""
+import argparse
 from pathlib import Path
 from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 import hashlib
 import shutil
 import os
+import subprocess
+
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument('--both-extensions', action='store_true', help='Archive both installed extension folders')
+arguments = parser.parse_args()
 
 root = Path.cwd()
 out = root / 'artifacts'
@@ -16,19 +22,44 @@ if variant not in (None, 'standard', 'missav'):
     raise ValueError('Unknown extension variant')
 extension_source = root / 'extensions' / variant if variant else root / 'dist'
 extension_prefix = 'my-video-app-' + variant if variant else 'my-video-app'
-packages = [
-    ('my-video-app-extension.zip', extension_source, extension_prefix, None),
+extension_packages = [('my-video-app-extension.zip', extension_source, extension_prefix, None)]
+if arguments.both_extensions:
+    extension_packages = [
+        (f'my-video-app-extension-{name}.zip', root / 'extensions' / name, f'my-video-app-{name}', None)
+        for name in ('standard', 'missav')
+    ]
+for _, folder, _, _ in extension_packages:
+    if not (folder / 'manifest.json').is_file():
+        raise ValueError(f'Build the extension before packaging: {folder}')
+packages = extension_packages + [
     ('my-video-app-source.zip', root, 'my-video-app-source', None),
     ('my-video-app-antivirus-helper.zip', root / 'native', 'my-video-app-antivirus-helper', antivirus_files),
 ]
 source_exclusions = {'.git', 'node_modules', 'dist', 'dist-compat', 'extensions', 'artifacts', 'test-results', '.cache', '.venv', 'venv'}
 private_configs = {'native/config.json', 'native/youtube-config.json'}
+
+
+def source_files():
+    if (root / '.git').exists():
+        entries = subprocess.check_output(['git', 'ls-files', '-z', '--cached'], cwd=root)
+        return [root / os.fsdecode(entry) for entry in entries.split(b'\0') if entry]
+    # Exported source archives can be built without Git. Limit the fallback to
+    # the documented project tree and allowlisted top-level source files.
+    roots = ('.github', 'assets', 'desktop', 'Downloads', 'licenses', 'native', 'reports', 'scripts', 'src', 'tests')
+    files = [root / name for name in ('.gitattributes', '.gitignore', 'README.md', 'THIRD_PARTY_NOTICES.md',
+                                     'package.json', 'package-lock.json', 'tsconfig.json')]
+    for name in roots:
+        files.extend((root / name).rglob('*'))
+    return files
+
+
 for name, source, prefix, allowed in packages:
     included = set()
     with ZipFile(out / name, 'w', compression=ZIP_DEFLATED, compresslevel=9) as archive:
-        for path in sorted(source.rglob('*')):
+        for path in sorted(source_files() if source == root else source.rglob('*')):
             relative = path.relative_to(source)
-            if source == root and (relative.parts[0] in source_exclusions or relative.as_posix() in private_configs):
+            if source == root and (source_exclusions.intersection(relative.parts) or relative.as_posix() in private_configs
+                                   or path.name == '.env' or path.name.startswith('.env.')):
                 continue
             if '__pycache__' in relative.parts or path.suffix in {'.log', '.pyc', '.eml', '.pem', '.key', '.p12', '.pfx'}:
                 continue
@@ -48,8 +79,9 @@ for name, source, prefix, allowed in packages:
     print(name, (out / name).stat().st_size, 'bytes')
 
 
-aliases = {'vdh-typescript-upscale-extension.zip': 'my-video-app-extension.zip',
-           'vdh-typescript-upscale-source.zip': 'my-video-app-source.zip'}
+aliases = {'vdh-typescript-upscale-source.zip': 'my-video-app-source.zip'}
+if not arguments.both_extensions:
+    aliases['vdh-typescript-upscale-extension.zip'] = 'my-video-app-extension.zip'
 for alias, name in aliases.items():
     shutil.copyfile(out / name, out / alias)
 lines = []

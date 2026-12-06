@@ -111,14 +111,16 @@ Node.js 24 이상과 Python 3.11 이상이 필요합니다. 의존성은 고정 
 
 ```sh
 npm ci
-npm run typecheck
-npm run build
-python3 -B scripts/archive.py
-python3 desktop/launcher/build.py --fetch-toolchain
+npm run verify
+npm run package
 python3 -B scripts/build-desktop.py
 ```
 
-데스크톱 실행 파일은 Windows x64용입니다. **1.19.4에서는 1.18 복원 경로·로그 유지·GUI·배포 범위만 검사하고 이전 검사는 건너뜁니다.** 실제 yt-dlp와 FFmpeg로 로컬 영상·음성을 다운로드·병합해 원본 스트림을 비교합니다. 빌드의 의존성 해시 확인과 압축 파일 생성은 그대로 수행합니다. [이번 변경과 검사 범위](reports/DESKTOP_1_19_4.ko.md)
+`npm run package`는 일반판·MissAV판 확장 ZIP, 소스 ZIP, 백신 도우미 수동 설치 ZIP을 만듭니다. Git 체크아웃의 소스 ZIP에는 추적 중인 소스 파일을 담습니다.
+
+`npm run test:desktop`은 현재 다운로드 엔진, 활동 기록, 동시 실행, 다운로드 복구와 Windows 번들 검사를 실행합니다. 이전 전송 모듈 전용 검사는 해당 버전의 태그에서 실행합니다.
+
+데스크톱 실행 파일은 Windows x64용입니다. 릴리즈 검사는 Windows에서 앱을 실행하고 로컬 HLS와 MissAV 테스트 영상을 저장합니다. 생성된 ZIP의 파일 해시와 두 확장의 설치·저장 동작도 확인합니다. [Windows 검증 방법](reports/WINDOWS_VERIFICATION_PLAN.ko.md)
 
 [1.19 변경과 검사 범위](reports/DESKTOP_1_19.ko.md) · [1.18 변경과 검사 범위](reports/DESKTOP_1_18.ko.md) · [저작권·제3자 고지](THIRD_PARTY_NOTICES.md) · [데스크톱 고지](desktop/THIRD_PARTY_NOTICES.md)
 

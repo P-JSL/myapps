@@ -11,15 +11,19 @@ assert.equal(process.platform, 'win32');
 const output = path.resolve('artifacts');
 const setup = path.join(output, 'my-video-app-antivirus-setup-windows-x64.exe');
 const installDir = path.join(process.env.LOCALAPPDATA, 'MyVideoApp', 'Antivirus Helper');
+const legacyDir = path.join(process.env.LOCALAPPDATA, 'MyVideoApp', 'Antivirus');
+const python = process.env.MYVIDEOAPP_TEST_ROOT
+  ? path.join(process.env.MYVIDEOAPP_TEST_ROOT, 'runtime', 'python.exe') : process.env.PYTHON ?? 'python';
 const registryName = 'HKCU\\Software\\Google\\Chrome\\NativeMessagingHosts\\com.myvideoapp.antivirus';
 const uninstallKey = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\MyVideoApp.AntivirusHelper_is1';
 assert.equal(existsSync(installDir), false, 'Run on an unused Windows test account');
+assert.equal(existsSync(legacyDir), false, 'Run on an unused Windows test account');
 const workspace = await mkdtemp(path.join(output, 'antivirus-setup-check-'));
 const version = JSON.parse(await readFile('package.json', 'utf8')).version;
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 const video = path.resolve('tests/fixtures/desktop-source.mp4');
 const checks = [];
-let browser, uninstaller;
+let browser, uninstaller, legacyInstalled = false;
 
 function run(file, args) {
   const result = spawnSync(file, args, { encoding: 'utf8', timeout: 120_000, windowsHide: true });
@@ -58,6 +62,8 @@ try {
 
   const allowed = await load('Allowed setup test');
   const other = await load('Unlisted setup test');
+  run(python, ['-I', '-B', 'native/install.py', '--extension-id', allowed.id]);
+  legacyInstalled = true;
   run(setup, ['/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', `/EXTENSIONID=${allowed.id}`, `/LOG=${path.join(output, 'antivirus-install.log')}`]);
   const uninstallerName = (await readdir(installDir)).find(name => /^unins\d+\.exe$/i.test(name));
   assert(uninstallerName && registryExists(uninstallKey), 'Windows must register the uninstaller');
@@ -65,8 +71,10 @@ try {
   const manifest = JSON.parse(await readFile(path.join(installDir, 'com.myvideoapp.antivirus.json'), 'utf8'));
   assert.deepEqual(manifest.allowed_origins, [`chrome-extension://${allowed.id}/`]);
   assert.equal(manifest.path, path.join(installDir, 'MyVideoAppAntivirusHost.exe'));
-  assert(registryExists(registryName));
-  checks.push('installer registers the current user extension and a Windows uninstall entry');
+  run(python, ['-I', '-B', 'native/install.py', '--uninstall']);
+  legacyInstalled = false;
+  assert(registryExists(registryName), 'Removing the legacy helper must preserve the EXE helper registration');
+  checks.push('installer registers the extension and retains registration when the old helper is removed');
 
   const status = await request(allowed.page, { action: 'status' });
   assert.equal(status.requestId, 'setup-validation', JSON.stringify(status));
@@ -102,5 +110,6 @@ try {
   if (uninstaller && existsSync(uninstaller) && registryExists(uninstallKey)) {
     run(uninstaller, ['/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART']);
   }
+  if (legacyInstalled) run(python, ['-I', '-B', 'native/install.py', '--uninstall']);
   await rm(workspace, { recursive: true, force: true });
 }

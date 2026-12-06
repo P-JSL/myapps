@@ -83,6 +83,9 @@ jobs:
       - name: Verify pinned Windows runtime and direct HLS regression
         run: |
           $python = Join-Path $env:MYVIDEOAPP_TEST_ROOT 'runtime/python/python.exe'
+          $env:PYTHON = $python
+          npm run test:desktop 2>&1 | Tee-Object artifacts/windows-verification/desktop-regression.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           & $python -I -B tests/test_direct_hls.py --app-root $env:MYVIDEOAPP_TEST_ROOT -v 2>&1 | Tee-Object artifacts/windows-verification/direct-hls.log
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           & $python -I -B desktop/test_missav.py --app-root $env:MYVIDEOAPP_TEST_ROOT -v 2>&1 | Tee-Object artifacts/windows-verification/missav-runtime.log
@@ -97,6 +100,14 @@ jobs:
           node tests/missav-installed-browser.mjs 2>&1 | Tee-Object artifacts/windows-verification/installed-extension.log
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Copy-Item .cache/missav-installed-browser/INSTALLED-EXTENSION-VALIDATION.json artifacts/windows-verification/
+
+      - name: Verify antivirus installer migration and removal
+        run: |
+          python -B scripts/build-antivirus-setup.py --app-root "$env:MYVIDEOAPP_TEST_ROOT" 2>&1 | Tee-Object artifacts/windows-verification/antivirus-setup-build.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node tests/antivirus-setup-windows.mjs 2>&1 | Tee-Object artifacts/windows-verification/antivirus-setup-test.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Copy-Item artifacts/ANTIVIRUS-SETUP-VALIDATION.json, artifacts/antivirus-install.log, artifacts/antivirus-uninstall.log artifacts/windows-verification/
 
       - name: Operate the native Windows GUI and real download workers
         run: |

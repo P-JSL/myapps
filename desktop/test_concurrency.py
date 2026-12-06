@@ -110,7 +110,8 @@ class Boundary:
 
 class FakeDownloader:
     def __init__(self, owner, options):
-        self.owner, self.options = owner, options
+        self.owner = owner
+        self.params = options
         with owner.boundary.condition:
             owner.boundary.options.append(options)
 
@@ -123,7 +124,7 @@ class FakeDownloader:
     def dl(self, filename, info):
         with self.owner.boundary.enter("network", info["id"], self.owner.local.cancel):
             Path(filename).write_bytes(MEDIA)
-            for hook in self.options["progress_hooks"]:
+            for hook in self.params["progress_hooks"]:
                 hook({"status": "downloading", "downloaded_bytes": len(MEDIA), "total_bytes": len(MEDIA)})
         return True, True
 

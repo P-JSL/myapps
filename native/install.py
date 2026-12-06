@@ -46,13 +46,16 @@ def write_private(path: Path, content: str, mode: int = 0o600) -> None:
         Path(temporary).unlink(missing_ok=True)
 
 
-def registry_update(browser: str, manifest: Path | None) -> None:
+def registry_update(browser: str, manifest: Path, *, uninstall: bool = False) -> None:
     import winreg
     vendor = "Google\\Chrome" if browser == "chrome" else "Chromium"
     key = f"Software\\{vendor}\\NativeMessagingHosts\\{NAME}"
-    if manifest is None:
+    if uninstall:
         try:
-            winreg.DeleteKey(winreg.HKEY_CURRENT_USER, key)
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key) as handle:
+                current, kind = winreg.QueryValueEx(handle, "")
+            if kind == winreg.REG_SZ and os.path.normcase(current) == os.path.normcase(str(manifest)):
+                winreg.DeleteKey(winreg.HKEY_CURRENT_USER, key)
         except FileNotFoundError:
             pass
     else:
@@ -76,10 +79,10 @@ def main() -> int:
     browsers = ["chrome", "chromium"] if arguments.browser == "both" else [arguments.browser]
     if arguments.uninstall:
         for browser, manifest in zip(browsers, manifests):
-            if sys.platform == "win32":
-                registry_update(browser, None)
             if manifest.is_symlink():
                 raise ValueError(f"Refusing to remove symbolic link: {manifest}")
+            if sys.platform == "win32":
+                registry_update(browser, manifest, uninstall=True)
             manifest.unlink(missing_ok=True)
         _, all_manifests = locations("both")
         if any(path.exists() for path in all_manifests):
