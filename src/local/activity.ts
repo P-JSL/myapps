@@ -1,8 +1,9 @@
 /** Local bounded diagnostic records; never accepts URLs, titles, paths or raw error messages. */
 import type { HistoryItem } from './model.ts';
+import { readFailureDetails, type FailureDetails } from './download-diagnostic.ts';
 export const ACTIVITY_KEY = 'my_video_app_activity_v1';
 export const ACTIVITY_LIMIT = 1000;
-const EVENTS = ['app.start','action.begin','action.end','action.failed','download.state','download.progress','processing.stage','processing.progress','processing.failed'] as const;
+const EVENTS = ['app.start','action.begin','action.end','action.failed','download.state','download.progress','download.failed','download.prepare','processing.stage','processing.progress','processing.failed'] as const;
 const ACTIONS = ['download','download-url','retry','cancel','rescan','security-keep','security-delete','security-rescan','security-connect','review-chrome','clear-history','upscale','prepare-output-save','confirm-download-folder','open-download-folder-settings','set-antivirus-enabled','show-file'] as const;
 const STAGES = ['preparing','downloading','scanning','review','discarded','complete','cancelled','error','queued','fetching','processing','saving','requested','checking','engine','metadata','finished','saved','timeout','worker-error'] as const;
 const LEVELS = ['INFO','WARNING','ERROR'] as const;
@@ -10,7 +11,7 @@ const KINDS = ['file','hls','dash','youtube'] as const;
 const MODES = ['upscale','convert','audio','merge'] as const;
 const ERRORS = ['Error','TypeError','RangeError','AbortError','NotAllowedError','NotFoundError','QuotaExceededError','NetworkError','InvalidStateError','SecurityError','TimeoutError','OperationError'] as const;
 type Event = typeof EVENTS[number];
-type Row = { timestamp:string; version:string; event:Event; level:typeof LEVELS[number]; jobId?:string; action?:string; stage?:string; kind?:string; mode?:string; errorType?:string; percent?:number; loaded?:number; total?:number; durationMs?:number };
+type Row = { timestamp:string; version:string; event:Event; level:typeof LEVELS[number]; jobId?:string; action?:string; stage?:string; kind?:string; mode?:string; errorType?:string; percent?:number; loaded?:number; total?:number; durationMs?:number; resultJobId?:string; outcome?:'queued'|'setup-required'|'completed'|'rejected'; sourceMode?:'page'|'extension'; assetCount?:number; inputCount?:number } & Partial<Omit<FailureDetails,'errorType'>>;
 const memory: Row[] = [];
 const milestones = new Map<string,{stage:string; bucket:number; time:number}>();
 let storageFailed = false;
@@ -25,6 +26,12 @@ export function activityRow(event:unknown, fields:unknown, version:unknown, time
   const f = fields as Record<string,unknown>;
   const row:Row = {timestamp,version:typeof version === 'string' && /^\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(version)?version:'unknown',event,level:member(LEVELS,f.level)?f.level:'INFO'};
   if (typeof f.jobId === 'string' && /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(f.jobId)) row.jobId=f.jobId;
+  if (typeof f.resultJobId === 'string' && /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(f.resultJobId)) row.resultJobId=f.resultJobId;
+  if (f.outcome==='queued' || f.outcome==='setup-required' || f.outcome==='completed' || f.outcome==='rejected') row.outcome=f.outcome;
+  if (f.sourceMode==='page' || f.sourceMode==='extension') row.sourceMode=f.sourceMode;
+  if (number(f.assetCount,100000) && Number.isInteger(f.assetCount)) row.assetCount=f.assetCount;
+  if (number(f.inputCount,2) && Number.isInteger(f.inputCount)) row.inputCount=f.inputCount;
+  Object.assign(row,readFailureDetails(f));
   if (member(ACTIONS,f.action)) row.action=f.action;
   if (member(STAGES,f.stage)) row.stage=f.stage;
   if (member(KINDS,f.kind)) row.kind=f.kind;
@@ -81,9 +88,10 @@ export async function logHistory(next:HistoryItem,previous?:HistoryItem):Promise
     if(next.incognito!==chrome.extension.inIncognitoContext) return;
     const stage=next.state==='preparing'?next.preparation?.stage??'queued':next.state;
     const prior=previous?.state==='preparing'?previous.preparation?.stage??'queued':previous?.state;
-    const loaded=next.preparation?.loaded??next.receivedBytes;
-    const total=next.preparation?.total??next.totalBytes;
-    const percent=next.preparation?.progress!==undefined?next.preparation.progress*100:typeof loaded==='number'&&typeof total==='number'&&total>0?Math.min(100,loaded/total*100):undefined;
+    const preparation=next.state==='preparing'?next.preparation:next.state==='error'&&previous?.state==='preparing'?previous.preparation:undefined;
+    const loaded=preparation?.loaded??next.receivedBytes;
+    const total=preparation?.total??next.totalBytes;
+    const percent=preparation?.progress!==undefined?preparation.progress*100:typeof loaded==='number'&&typeof total==='number'&&total>0?Math.min(100,loaded/total*100):undefined;
     const fields={jobId:next.id,stage,kind:next.kind,loaded,total,percent,durationMs:Math.max(0,Date.now()-next.createdAt),level:next.state==='error'?'ERROR':['review','discarded','cancelled'].includes(next.state)?'WARNING':'INFO'};
     if(!previous || previous.state!==next.state || prior!==stage) { progressDue(next.id,stage,percent); await logActivity('download.state',fields,next.incognito); }
     else if(['preparing','downloading'].includes(next.state)&&progressDue(next.id,stage,percent)) await logActivity('download.progress',fields,next.incognito);

@@ -8,7 +8,7 @@ const browserEntries = rawEntries as Array<{ input: string; output: string; form
 
 const snapshots = [
   { path: 'src/local/collect-standard.ts', sha: '6ee8b1844b0ecded15a34efadedd42fb2fa4718a' },
-  { path: 'src/local/background-standard.ts', sha: 'c4d7ea7414386854f01e378fe7578baed94009cd' },
+  { path: 'src/local/background-standard.ts', sha: '8c97805c3cdc33cf749fae91269afc01b2ffc3eb' },
 ];
 
 test('standard runtime files match the approved general-purpose sources', async () => {

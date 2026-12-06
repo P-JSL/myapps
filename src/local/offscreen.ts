@@ -1,4 +1,5 @@
 import { record } from '../security/validation.ts';
+import { describeFailure, readFailureDetails, type FailureDetails, type FailurePhase } from './download-diagnostic.ts';
 import { scanBytes, type InternalScanResult } from '../security/internal-scan.ts';
 import { inspectPreparedFile } from '../security/file-digest.ts';
 import createFileSha256 from '../vendor/sha256/hasher.js';
@@ -18,6 +19,7 @@ import { PAGE_FETCH, chromeWire, fetchOverWire, messageWire, serveFetch } from '
 class PreparedInspectionError extends Error {
   constructor(message: string, readonly internalScan: InternalScanResult, readonly invalidMedia = false) { super(message); }
 }
+const preparationFailures = new WeakMap<Error, FailureDetails>();
 const prepared = new Map<string, { url: string; filename: string }>();
 interface ActiveTask { id: string; controller: AbortController; worker?: Worker; reject?: (error: Error) => void; }
 const queue = new PreparationQueue();
@@ -66,6 +68,7 @@ async function prepareOne(id: string, url: string, kind: string, options: Return
   // Downloads are bounded by storage and request inactivity, not video duration.
   const timeout = options.output === 'original' ? undefined : setTimeout(() => cancelLocal(id), PREPARE_TIMEOUT_MS);
   const protocols = new Set<Transport>();
+  let phase: FailurePhase = 'storage-open';
   try {
     signal.throwIfAborted(); report({ stage: 'fetching', progress: 0 }, true);
     let data: Uint8Array<ArrayBuffer> | undefined;
@@ -76,6 +79,7 @@ async function prepareOne(id: string, url: string, kind: string, options: Return
       const writable = await handle.createWritable();
       let writing: Promise<void> = Promise.resolve();
       try {
+        phase = 'direct-fetch';
         const result = await downloadParallelFile(url, {
           write: (position, bytes) => {
             writing = writing.then(() => writable.write({ type: 'write', position, data: bytes }));
@@ -91,12 +95,24 @@ async function prepareOne(id: string, url: string, kind: string, options: Return
     else {
       let plan: StreamPlan;
       if (kind === 'file') plan = { assets: [{ url, filename: 'asset-00000.data' }], inputs: [{ filename: 'input-0.mp4', parts: ['asset-00000.data'] }] };
-      else if (kind === 'hls') plan = await planHls(url, address => fetchManifestResource(address, task.controller.signal, options.output === 'original' ? MAX_DISK_MANIFEST_BYTES : undefined, fetcher), options, options.output === 'original');
+      else if (kind === 'hls') {
+        phase = 'manifest-parse';
+        plan = await planHls(url, async address => {
+          phase = 'manifest-fetch';
+          const resource = await fetchManifestResource(address, task.controller.signal, options.output === 'original' ? MAX_DISK_MANIFEST_BYTES : undefined, fetcher);
+          phase = 'manifest-parse';
+          return resource;
+        }, options, options.output === 'original');
+      }
       else {
+        phase = 'manifest-fetch';
         const resource = await fetchManifestResource(url, task.controller.signal, options.output === 'original' ? MAX_DISK_MANIFEST_BYTES : undefined);
+        phase = 'manifest-parse';
         plan = planDash(resource.text, resource.url, options, options.output === 'original');
       }
       task.controller.signal.throwIfAborted();
+      report({ stage: 'fetching', progress: 0, assetCount: plan.assets.length, inputCount: plan.inputs.length }, true);
+      phase = 'worker-start';
       data = await new Promise<Uint8Array<ArrayBuffer> | undefined>((resolve, reject) => {
         task.reject = reject;
         const worker = new Worker(chrome.runtime.getURL(options.output === 'original' ? 'local/large-stream-worker.js' : 'local/stream-worker.js'), { type: 'module' }); task.worker = worker;
@@ -120,19 +136,25 @@ async function prepareOne(id: string, url: string, kind: string, options: Return
             resolve(new Uint8Array(event.data.bytes));
           }
           else if (event.data.type === 'error') {
+            const details = readFailureDetails(event.data.diagnostic);
+            const rejectDiagnostic = (error: Error) => {
+              if (details) preparationFailures.set(error, details);
+              reject(error);
+            };
             const message = typeof event.data.message === 'string' ? event.data.message : '스트림 처리 오류';
             if (event.data.internalScan !== undefined) {
               try {
                 const result = internalScanResponse(event.data.internalScan);
-                reject(new PreparedInspectionError(message, { ...result, complete: false }));
-              } catch { reject(new PreparedInspectionError('스트림 내부 검사 결과를 확인할 수 없습니다.', incompleteInternalScan('스트림 입력 검사 결과가 올바르지 않아 처리를 중단했습니다.'))); }
-            } else reject(new Error(message));
+                rejectDiagnostic(new PreparedInspectionError(message, { ...result, complete: false }));
+              } catch { rejectDiagnostic(new PreparedInspectionError('스트림 내부 검사 결과를 확인할 수 없습니다.', incompleteInternalScan('스트림 입력 검사 결과가 올바르지 않아 처리를 중단했습니다.'))); }
+            } else rejectDiagnostic(new Error(message));
           }
         });
         worker.postMessage({ id, plan, options, ...(fetcher ? { pageContext: true } : {}) });
       });
     }
     if (task.controller.signal.aborted) throw new Error('작업을 취소했습니다.');
+    phase = 'save';
     const handle = await root.getFileHandle(filename, { create: data !== undefined });
     if (data !== undefined) {
       const writable = await handle.createWritable();
@@ -142,6 +164,7 @@ async function prepareOne(id: string, url: string, kind: string, options: Return
     // Preserve full static inspection for existing small preparations; large files
     // use a bounded prefix and an incremental hash of every byte on disk.
     if (data === undefined && file.size <= MAX_INPUT_BYTES) data = new Uint8Array(await file.arrayBuffer());
+    phase = 'inspect';
     let internalScan: InternalScanResult;
     let internalScanSha256: string;
     try {
@@ -165,6 +188,7 @@ async function prepareOne(id: string, url: string, kind: string, options: Return
     const blob = URL.createObjectURL(new Blob([file], { type: actual.mime })); prepared.set(id, { url: blob, filename });
     return { ok: true, url: blob, filename, ...actual, protocols: [...protocols], internalScan, internalScanSha256, internalScanSize: file.size };
   } catch (error) {
+    if (error instanceof Error && !preparationFailures.has(error)) preparationFailures.set(error, describeFailure(error, phase));
     await disposeLocal(id).catch(() => {});
     throw error;
   }
@@ -179,8 +203,9 @@ chrome.runtime.onMessage.addListener((message: unknown, sender, reply) => {
   if (message.type === 'dispose') { void disposeLocal(id).then(() => reply({ ok: true })).catch(() => reply({ ok: false })); return true; }
   if (message.type !== 'prepare' || !['file', 'hls', 'dash'].includes(String(message.kind))) return false;
   let url: string;
-  try { url = mediaURL(message.url).href; } catch { reply({ ok: false, error: '미디어 주소가 올바르지 않습니다.' }); return false; }
+  try { url = mediaURL(message.url).href; } catch { reply({ ok: false, error: '미디어 주소가 올바르지 않습니다.', diagnostic: describeFailure(new Error('미디어 주소가 올바르지 않습니다.'), 'prepare-validate') }); return false; }
   void prepareLocal(id, url, String(message.kind), message.options, message.pageContext === true).then(reply).catch((error: unknown) => { reply({ ok: false, error: error instanceof Error ? error.message : '파일 준비 오류', invalidMedia: error instanceof InvalidMediaFileError || (error instanceof PreparedInspectionError && error.invalidMedia),
+    diagnostic: error instanceof Error ? preparationFailures.get(error) ?? describeFailure(error, 'prepare-validate') : describeFailure(error, 'prepare-validate'),
     ...(error instanceof PreparedInspectionError ? { internalRisk: true, internalScan: error.internalScan } : {}) }); });
   return true;
 });

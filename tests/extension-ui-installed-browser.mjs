@@ -186,7 +186,8 @@ try {
     const lines = (await ui.locator('#activity-text').inputValue()).split('\n').filter(Boolean).map(line => JSON.parse(line));
     return lines.some(row => row.event === 'download.state' && row.jobId === detected.id)
       && lines.some(row => row.event === 'download.state' && row.jobId === failed.id && row.level === 'ERROR')
-      && lines.some(row => row.event === 'action.end' && row.action === 'retry');
+      && lines.some(row => row.event === 'download.failed' && row.jobId === failed.id && row.httpStatus === 403 && row.failurePhase === 'manifest-fetch')
+      && lines.some(row => row.event === 'action.end' && row.action === 'retry' && row.jobId === failed.id && row.resultJobId === retried.id && row.outcome === 'queued');
   }, 'Detailed execution log does not retain download, failure and retry events');
   assert(!(await ui.locator('#activity-text').inputValue()).includes(origin));
   await ui.locator('#activity-errors').check();

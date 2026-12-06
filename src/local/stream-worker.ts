@@ -1,5 +1,6 @@
 import createFFmpegCore from '../vendor/ffmpeg/ffmpeg-core.js';
 import { record } from '../security/validation.ts';
+import { describeFailure, type FailurePhase } from './download-diagnostic.ts';
 import { MAX_SEGMENTS, MAX_STREAM_BYTES, mediaURL } from './model.ts';
 import { downloadAssets } from './assets.ts';
 import { validExpectedSize } from './network.ts';
@@ -27,6 +28,7 @@ function inspectInput(bytes: Uint8Array) {
 }
 scope.onmessage = async event => {
   if (busy) return; busy = true;
+  let phase: FailurePhase = 'worker-validate';
   try {
     const data = event.data;
     if (!record(data) || !record(data.plan) || !Array.isArray(data.plan.assets) || !Array.isArray(data.plan.inputs)
@@ -42,16 +44,19 @@ scope.onmessage = async event => {
       if (!/^asset-\d+\.(ts|m4s|data)$|^dash-\d+\.m4s$/.test(asset.filename) || names.has(asset.filename)) throw new Error('잘못된 조각 파일명입니다.');
       mediaURL(asset.url); validExpectedSize(asset.expectedSize, asset.range); names.add(asset.filename);
     }
+    phase = 'engine-init';
     const core = await createFFmpegCore();
     let log = '';
     hardenMediaCore(core, ({ message }) => { log = message.slice(0, 300); });
     const protocols = new Set<string>();
+    phase = 'segment-fetch';
     await downloadAssets(plan.assets, (name, bytes) => {
       inspectInput(bytes);
       core.FS.writeFile(name, bytes);
     }, new AbortController().signal,
       completed => scope.postMessage({ type: 'progress', value: completed / plan.assets.length * 0.8, stage: 'fetching' }),
       value => protocols.add(value), data.pageContext === true ? fetchFromParent((message, transfer) => scope.postMessage(message, transfer)) : undefined);
+    phase = 'merge';
     scope.postMessage({ type: 'progress', value: 0.8, stage: 'processing' });
     const args = ['-hide_banner', '-nostdin', '-max_alloc', '67108864'];
     for (const input of plan.inputs) {
@@ -90,6 +95,6 @@ scope.onmessage = async event => {
     if (!(output instanceof Uint8Array) || !output.length || output.length >= MAX_STREAM_BYTES - 1024 * 1024) throw new Error('결과가 비어 있거나 안전한 출력 용량을 초과했습니다.');
     const buffer = ownedTransferBuffer(output);
     scope.postMessage({ type: 'done', bytes: buffer, protocols: [...protocols] }, [buffer]);
-  } catch (error) { scope.postMessage({ type: 'error', message: error instanceof Error ? error.message : '스트림 처리 오류',
+  } catch (error) { scope.postMessage({ type: 'error', message: error instanceof Error ? error.message : '스트림 처리 오류', diagnostic: describeFailure(error, phase),
     ...(error instanceof InternalRiskError ? { internalScan: error.internalScan } : {}) }); }
 };

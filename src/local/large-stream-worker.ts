@@ -1,5 +1,6 @@
 import createFFmpegCore from '../vendor/ffmpeg/ffmpeg-core.js';
 import { record } from '../security/validation.ts';
+import { describeFailure, type FailurePhase } from './download-diagnostic.ts';
 import { hardenMediaCore } from '../security/decoder-policy.ts';
 import { mediaURL } from './model.ts';
 import { validExpectedSize } from './network.ts';
@@ -43,6 +44,7 @@ function validatePlan(value: unknown): StreamPlan {
 }
 scope.onmessage = async event => {
   if (busy) return; busy = true;
+  let phase: FailurePhase = 'worker-validate';
   let root: FileSystemDirectoryHandle | undefined, assets: SyncHandle | undefined, output: SyncHandle | undefined;
   let mounted: ReturnType<typeof mountDiskFiles> | undefined, core: Awaited<ReturnType<typeof createFFmpegCore>> | undefined;
   let assetsName = '', outputName = '', successful = false, failure: unknown;
@@ -58,6 +60,7 @@ scope.onmessage = async event => {
     if (message.requireAudio !== undefined && typeof message.requireAudio !== 'boolean') throw new Error('잘못된 음성 트랙 설정입니다.');
     const outputFilename = `output.${outputFormat}`;
     assetsName = `local-${message.id}.assets`; outputName = `local-${message.id}.media`;
+    phase = 'worker-storage';
     root = await navigator.storage.getDirectory();
     assets = await (await root.getFileHandle(assetsName, { create: true }) as SyncFile).createSyncAccessHandle(); assets.truncate(0);
     output = await (await root.getFileHandle(outputName, { create: true }) as SyncFile).createSyncAccessHandle(); output.truncate(0);
@@ -75,6 +78,7 @@ scope.onmessage = async event => {
       return { offset: start, length: bytes.length };
     };
     let lastProgress = -Infinity;
+    phase = 'segment-fetch';
     const downloaded = await downloadDiskAssets(plan.assets, { append }, controller.signal, {
       ...(message.pageContext === true ? { fetch: fetchFromParent((value, transfer) => scope.postMessage(value, transfer)), observeLocalTransport: false } : {}),
       progress: (loaded, completed) => {
@@ -85,6 +89,7 @@ scope.onmessage = async event => {
       },
       protocol: value => protocols.add(value),
     });
+    phase = 'merge';
     const inputs = new Map<string, readonly DiskExtent[]>();
     for (const [name, asset] of downloaded) inputs.set(name, asset.extents);
     for (const input of plan.inputs) {
@@ -97,7 +102,9 @@ scope.onmessage = async event => {
     }
     assets.flush?.();
     scope.postMessage({ type: 'progress', stage: 'processing', value: 0.8 });
+    phase = 'engine-init';
     core = await createFFmpegCore();
+    phase = 'merge';
     let log = '';
     hardenMediaCore(core, ({ message }) => { log = message.slice(0, 300); });
     core.setProgress(({ progress }) => { if (Number.isFinite(progress)) scope.postMessage({ type: 'progress', stage: 'processing', value: 0.8 + Math.max(0, Math.min(1, progress)) * 0.2 }); });
@@ -125,6 +132,6 @@ scope.onmessage = async event => {
     if (!successful && root && outputName) await root.removeEntry(outputName).catch(() => {});
   }
   if (successful) scope.postMessage({ type: 'done', disk: true, protocols: [...protocols] });
-  else scope.postMessage({ type: 'error', message: failure instanceof Error ? failure.message : '대용량 스트림 처리 오류',
+  else scope.postMessage({ type: 'error', message: failure instanceof Error ? failure.message : '대용량 스트림 처리 오류', diagnostic: describeFailure(failure, phase),
     ...(failure instanceof DiskInputRiskError ? { internalScan: failure.internalScan } : {}) });
 };

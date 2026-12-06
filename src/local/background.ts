@@ -4,6 +4,7 @@ import { bindMissavJob, unbindMissavJob, installMissavRelay } from './missav-rel
 import { recoverMissavContext } from './missav-context.ts';
 import { appStorage } from '../data/database.ts';
 import { actionTracked, activityError, logActivity, logHistory, readActivity, progressDue } from './activity.ts';
+import { describeFailure, readFailureDetails, type FailureDetails, type FailurePhase } from './download-diagnostic.ts';
 installMissavRelay();
 import { offerUpscale, revokeDownloadOffers, authorizeDownloadOffers } from '../upscale/completion.ts';
 import { jobs } from '../upscale/storage.ts';
@@ -353,6 +354,9 @@ async function download(item: MediaItem, options: DownloadOptions = downloadOpti
   });
   void (async () => {
     let startedDownload: HistoryItem | undefined;
+    let phase: FailurePhase = 'offscreen-open';
+    let diagnostic: FailureDetails | undefined;
+    let sourceMode: 'page' | 'extension' = 'extension';
     try {
       let address = item.url;
       let transferProtocols: Transport[] = [];
@@ -363,13 +367,19 @@ async function download(item: MediaItem, options: DownloadOptions = downloadOpti
         try {
           await ensureOffscreen();
           if (cancelled.has(entry.id)) throw new DOMException('작업을 취소했습니다.', 'AbortError');
+          phase = 'source-bind';
           const pageContext = await bindMissavJob(entry.id, tab, item.url);
+          sourceMode = pageContext ? 'page' : 'extension';
+          phase = 'prepare-request';
+          await logActivity('download.prepare', { jobId: entry.id, kind: entry.kind, sourceMode }, entry.incognito);
           try {
             result = await chrome.runtime.sendMessage({ scope: OFFSCREEN_SCOPE, type: 'prepare', id: entry.id, url: item.url, kind: item.kind, options, ...(pageContext ? { pageContext: true } : {}) });
           } finally { if (pageContext) await unbindMissavJob(entry.id); }
         } catch (error) {
           if (!directOriginal || cancelled.has(entry.id)) throw error;
         }
+        phase = 'prepare-validate';
+        if (record(result) && result.ok !== true) diagnostic = readFailureDetails(result.diagnostic);
         if (record(result) && result.internalScan !== undefined) {
           try {
             const size = typeof result.internalScanSize === 'number' ? result.internalScanSize : undefined;
@@ -390,7 +400,9 @@ async function download(item: MediaItem, options: DownloadOptions = downloadOpti
         }
       }
       if (cancelled.has(entry.id)) throw new DOMException('작업을 취소했습니다.', 'AbortError');
+      diagnostic = undefined;
       if (address === item.url) {
+        phase = 'direct-fetch';
         const controller = new AbortController();
         const stop = setInterval(() => { if (cancelled.has(entry.id)) controller.abort(); }, 50);
         try { entry.filename = mediaFilename(entry.filename, await probeMediaFile(item.url, controller.signal)); }
@@ -399,6 +411,7 @@ async function download(item: MediaItem, options: DownloadOptions = downloadOpti
       if (cancelled.has(entry.id)) throw new DOMException('작업을 취소했습니다.', 'AbortError');
       await update(entry, true);
       if (cancelled.has(entry.id)) throw new DOMException('작업을 취소했습니다.', 'AbortError');
+      phase = 'browser-download';
       const id = await chrome.downloads.download({ url: address, filename: entry.filename, saveAs: false, conflictAction: 'uniquify' });
       const downloading: HistoryItem = { ...entry, state: 'downloading', downloadId: id, transferProtocols };
       startedDownload = downloading;
@@ -409,6 +422,7 @@ async function download(item: MediaItem, options: DownloadOptions = downloadOpti
       if (startedDownload) { await stopUntrackedDownload(startedDownload); return; }
       const message = error instanceof Error ? error.message : '다운로드 오류';
       const wasCancelled = cancelled.has(entry.id) || /canceled by the user/i.test(message);
+      if (!wasCancelled) await logActivity('download.failed', { jobId: entry.id, kind: entry.kind, sourceMode, level: 'ERROR', durationMs: Date.now() - entry.createdAt, ...(diagnostic ?? describeFailure(error, phase)) }, entry.incognito);
       const failure = item.kind === 'hls' && missavMediaURL(item.url) === item.url && /요청 실패 \(403\)$/.test(message)
         ? message + '. 원본 MissAV 탭을 새로고침해 영상을 재생한 뒤, 새로 감지된 주소로 다시 시도하세요.' : message;
       try { await update({ ...entry, state: wasCancelled ? 'cancelled' : 'error', error: wasCancelled ? '작업을 취소했습니다.' : failure.slice(0, 500) }); }
@@ -479,6 +493,9 @@ export async function handleLocalMessage(value: unknown, sender: chrome.runtime.
         if (typeof value.progress === 'number' && Number.isFinite(value.progress)) preparation.progress = Math.max(0, Math.min(1, value.progress));
         for (const key of ['loaded', 'total'] as const) if (typeof value[key] === 'number' && Number.isSafeInteger(value[key]) && value[key] >= 0) preparation[key] = value[key];
         await update({ ...item, preparation }, true);
+        if (typeof value.assetCount === 'number' && Number.isInteger(value.assetCount) && value.assetCount > 0 && value.assetCount <= 100000 && typeof value.inputCount === 'number' && Number.isInteger(value.inputCount) && value.inputCount > 0 && value.inputCount <= 2) {
+          await logActivity('download.prepare', { jobId: item.id, kind: item.kind, stage: 'fetching', assetCount: value.assetCount, inputCount: value.inputCount }, item.incognito);
+        }
       }
     }
     return { ok: true };
@@ -605,7 +622,11 @@ chrome.runtime.onMessage.addListener((value: unknown, sender, reply) => {
     if (tracked) await logActivity('action.begin', { action, jobId: value.id });
     try {
       const result = await handleLocalMessage(value, sender);
-      if (tracked) await logActivity('action.end', { action, jobId: value.id, durationMs: Date.now() - started });
+      if (tracked) {
+        const resultJobId = record(result) && record(result.item) ? result.item.id : undefined;
+        const outcome = record(result) && result.setupRequired === true ? 'setup-required' : resultJobId ? 'queued' : record(result) && result.ok === false ? 'rejected' : 'completed';
+        await logActivity('action.end', { action, jobId: value.id, resultJobId, outcome, durationMs: Date.now() - started });
+      }
       reply(result);
     } catch (error: unknown) {
       if (tracked) await logActivity('action.failed', { action, jobId: value.id, level: 'ERROR', errorType: activityError(error), durationMs: Date.now() - started });
