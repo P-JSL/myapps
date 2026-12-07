@@ -197,3 +197,28 @@ test('network inactivity retries are bounded and stalled bodies cannot hang a do
   }), /대기 시간/);
   assert.equal(calls, 3); assert.equal(writes, 0);
 });
+
+
+test('reused scan storage preserves each byte across full blocks and a short final block', async () => {
+  const bytes = media(3 * BLOCK + 37), store = memoryStore();
+  for (let i = 24; i < bytes.length; i++) bytes[i] = (i * 17 + (i >>> 16)) & 31;
+  const result = await downloadDiskAssets([asset(0)], store, new AbortController().signal, {
+    observeLocalTransport: false,
+    fetch: async (_, options) => new Response(body(bytes, { signal: options!.signal!, chunk: 73_219 }), { headers: { 'Content-Length': String(bytes.length) } }),
+  });
+  const downloaded = result.get('asset-0.ts')!;
+  assert.equal(downloaded.size, bytes.length);
+  assert.equal(store.size(), bytes.length);
+  assert.equal(store.largest(), BLOCK);
+  assert.deepEqual(store.bytes(downloaded.extents), bytes);
+});
+
+test('reused overlap detects a marker crossing a later full block and short final block', async () => {
+  const bytes = media(2 * BLOCK + 64), store = memoryStore();
+  bytes.set(marker, 2 * BLOCK - 31);
+  await assert.rejects(downloadDiskAssets([asset(0)], store, new AbortController().signal, {
+    observeLocalTransport: false,
+    fetch: async (_, options) => new Response(body(bytes, { signal: options!.signal!, chunk: 73_219 })),
+  }), (error: unknown) => error instanceof DiskInputRiskError && error.internalScan.findings.some(finding => finding.id === 'eicar-test-marker'));
+  assert.equal(store.size(), 2 * BLOCK);
+});

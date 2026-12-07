@@ -120,7 +120,9 @@ jobs:
           mkdir -p comparison
           cmp baseline/package-lock.json candidate/package-lock.json
           cmp baseline/tests/browser.mjs candidate/tests/browser.mjs
-          cmp baseline/tests/large-download-audit.mjs candidate/tests/large-download-audit.mjs
+          # Use the same instrumented harness for both product builds, after verifying the original baseline bytes.
+          test "$(git -C baseline hash-object tests/large-download-audit.mjs)" = '0b05912f6f59b6fc41c4dd04ecfaba85094f9d67'
+          cp candidate/tests/large-download-audit.mjs baseline/tests/large-download-audit.mjs
           # Apply the same test-only synchronization fix to the immutable baseline checkout.
           cp candidate/tests/download-folder-audit.mjs baseline/tests/download-folder-audit.mjs
           cp candidate/tests/popup-audit.mjs baseline/tests/popup-audit.mjs
@@ -142,9 +144,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for round in 1 2; do
+          for round in 1 2 3 4 5 6; do
             order="baseline candidate"
-            if [ "$round" = 2 ]; then order="candidate baseline"; fi
+            if [ $((round % 2)) = 0 ]; then order="candidate baseline"; fi
             for side in $order; do
               dest="$GITHUB_WORKSPACE/comparison/$round-$side"
               mkdir -p "$dest"

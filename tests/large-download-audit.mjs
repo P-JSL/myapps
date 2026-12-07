@@ -219,12 +219,14 @@ export async function runLargeDownloadAudit(page, origin, results, checks) {
             return window.__largeOriginalBlobRead.call(this);
           };
         }, MAXIMUM_BLOB_READ);
+        const started = performance.now();
         prepared = await page.evaluate(async ({ id, url }) => {
           const offscreen = await window.__testOffscreen();
           const result = await offscreen.prepareLocal(id, url, 'file', { quality: 'highest', output: 'original' });
           const file = await (await (await navigator.storage.getDirectory()).getFileHandle(`local-${id}.media`)).getFile();
           return { result, size: file.size, maximumBlobRead: window.__largestBlobRead };
         }, { id, url: `${origin}/fixtures/large-parallel.mp4` });
+        const preparedAt = performance.now();
         assert.equal(prepared.size, fixture.size);
         assert.equal(prepared.result.internalScanSize, fixture.size);
         assert.equal(prepared.result.internalScanSha256, fixture.sha256);
@@ -235,8 +237,11 @@ export async function runLargeDownloadAudit(page, origin, results, checks) {
         await page.evaluate(url => { const anchor = document.createElement('a'); anchor.href = url; anchor.download = 'large-parallel-audit.mp4'; document.body.append(anchor); anchor.click(); anchor.remove(); }, prepared.result.url);
         const download = await pending; await download.saveAs(destination);
         assert.equal(await download.failure(), null);
+        const savedAt = performance.now();
         assert.equal((await stat(destination)).size, fixture.size);
+        const hashStarted = performance.now();
         assert.equal(await fileSha256(destination), fixture.sha256);
+        const hashMs = performance.now() - hashStarted;
         const probe = spawnSync('ffprobe', ['-v', 'error', '-show_streams', '-show_format', '-of', 'json', destination], { encoding: 'utf8', maxBuffer: 2 * 1024 * 1024, timeout: 30_000 });
         assert.equal(probe.status, 0, probe.stderr);
         const metadata = JSON.parse(probe.stdout);
@@ -247,6 +252,8 @@ export async function runLargeDownloadAudit(page, origin, results, checks) {
         assert(traffic.rangeRequests > 10); assert(traffic.maximumActive >= 2 && traffic.maximumActive <= 4);
         assert.equal(traffic.bytesSent, fixture.size, 'Each byte is fetched once, including the retained probe');
         outcomes.push({ name: 'parallel-over-2-gib', status: 'passed', size: fixture.size, sha256: fixture.sha256,
+          timing: { prepareMs: preparedAt - started, saveAndAssertionsMs: savedAt - preparedAt, completionMs: savedAt - started, externalHashMs: hashMs,
+            inputMiBPerSecond: fixture.size / 1048576 / ((savedAt - started) / 1000) },
           maximumBlobRead: prepared.maximumBlobRead, traffic, codecs: metadata.streams.map(stream => stream.codec_name), durationSeconds: Number(metadata.format.duration) });
       } finally {
         await page.evaluate(async id => { if (window.__largeOriginalBlobRead) Blob.prototype.arrayBuffer = window.__largeOriginalBlobRead; await (await window.__testOffscreen()).disposeLocal(id); }, id);
@@ -306,15 +313,18 @@ export async function runLargeDownloadAudit(page, origin, results, checks) {
             return window.__largeOriginalBlobRead.call(this);
           };
         }, MAXIMUM_BLOB_READ);
+        const started = performance.now();
         const prepared = await page.evaluate(async ({ id, url }) => {
           const result = await (await window.__testOffscreen()).prepareLocal(id, url, 'dash', { quality: 'highest', output: 'original' });
           const file = await (await (await navigator.storage.getDirectory()).getFileHandle(`local-${id}.media`)).getFile();
           return { result, size: file.size, maximumBlobRead: window.__largestBlobRead };
         }, { id, url: `${origin}/fixtures/large-stream.mpd` });
+        const preparedAt = performance.now();
         assert(prepared.result.ok); assert.equal(prepared.result.extension, 'mp4');
         assert(prepared.size > 0 && prepared.size < 1024 * 1024, 'Remux must omit the input free-box padding');
         assert(prepared.maximumBlobRead <= MAXIMUM_BLOB_READ);
         await savePrepared(page, prepared.result.url, destination);
+        const savedAt = performance.now();
         const metadata = probe(destination), video = metadata.streams.find(stream => stream.codec_type === 'video');
         assert.equal(video.codec_name, 'h264'); assert.equal(Number(video.nb_read_frames), 12);
         assert(metadata.streams.some(stream => stream.codec_type === 'audio' && stream.codec_name === 'aac'));
@@ -324,6 +334,8 @@ export async function runLargeDownloadAudit(page, origin, results, checks) {
         const traffic = { ...stateFor('large-stream.mp4') };
         assert.equal(traffic.bytesSent, fixture.size); assert.equal(traffic.requests, 1);
         outcomes.push({ name: 'disk-stream-remux-over-2-gib', status: 'passed', inputBytes: fixture.size,
+          timing: { prepareMs: preparedAt - started, saveAndAssertionsMs: savedAt - preparedAt, completionMs: savedAt - started,
+            inputMiBPerSecond: fixture.size / 1048576 / ((savedAt - started) / 1000) },
           outputBytes: prepared.size, maximumPageBlobRead: prepared.maximumBlobRead, videoPayloadSha256: payloadSha256,
           frames: Number(video.nb_read_frames), durationSeconds: Number(metadata.format.duration), traffic });
       } finally {

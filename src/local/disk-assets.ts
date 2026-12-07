@@ -116,20 +116,28 @@ export async function downloadDiskAssets(assets: readonly RemoteAsset[], store: 
         } else if (response.status !== 200) throw new Error('전체 조각 요청에 일부 데이터만 반환되었습니다.');
         if (!response.body) throw new Error('미디어 조각 데이터가 없습니다.');
         const extents: DiskExtent[] = [];
-        let total = 0, used = 0, written = 0, overlap = new Uint8Array(0);
-        const block = new Uint8Array(BLOCK_BYTES);
+        let total = 0, used = 0, written = 0, overlapLength = 0;
+        // Reserve the scan overlap in the same buffer as the incoming block.
+        // The scanner sees the identical logical bytes; the synchronous disk
+        // sink receives only the new bytes, never the overlapping prefix.
+        const scanBuffer = new Uint8Array(OVERLAP_BYTES + BLOCK_BYTES);
+        const block = scanBuffer.subarray(OVERLAP_BYTES);
         function flush() {
           if (!used) return;
           try {
-            const bytes = block.subarray(0, used), window = new Uint8Array(overlap.length + used);
-            window.set(overlap); window.set(bytes, overlap.length); inspect(window, written === 0);
+            const bytes = block.subarray(0, used);
+            const window = scanBuffer.subarray(OVERLAP_BYTES - overlapLength, OVERLAP_BYTES + used);
+            inspect(window, written === 0);
             const extent = store.append(bytes);
             if (!Number.isSafeInteger(extent.offset) || !Number.isSafeInteger(extent.length) || extent.offset < 0 || extent.length !== used
               || !Number.isSafeInteger(extent.offset + extent.length)) throw new Error('임시 미디어 저장 범위가 올바르지 않습니다.');
             const previous = extents.at(-1);
             if (previous && previous.offset + previous.length === extent.offset) previous.length += extent.length;
             else extents.push({ ...extent });
-            written += used; overlap = window.slice(-OVERLAP_BYTES); used = 0;
+            written += used;
+            overlapLength = Math.min(OVERLAP_BYTES, window.length);
+            scanBuffer.copyWithin(OVERLAP_BYTES - overlapLength, OVERLAP_BYTES + used - overlapLength, OVERLAP_BYTES + used);
+            used = 0;
           } catch (error) {
             // Storage failures and observed risk are permanent: stop other
             // writers before awaiting response-body cleanup, never retry them.
